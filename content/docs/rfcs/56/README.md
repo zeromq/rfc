@@ -555,9 +555,13 @@ CURVE2 has defenses against these specific attacks:
 
 * X-Wing does not report all invalid ciphertexts. It may instead return a random secret. An implementation MUST NOT treat a peer as valid until it has opened a box successfully.
 
+* An implementation MUST NOT show the peer which check failed when it refuses a command, whether by what it sends or by the time that it takes. It SHALL compare secret data, and the authenticators of boxes, in constant time. The libsodium functions do this.
+
 * The server performs one decapsulation and up to two encapsulations for each HELLO command, before it knows who the client is. An implementation SHOULD limit the number of handshakes in progress, and SHOULD close connections that do not complete the handshake after a suitable interval.
 
 * An implementation MAY apply the limit that the application sets for the size of messages to handshake commands. In this case it SHOULD refuse a limit lower than 3576 octets, which is the size of the largest HELLO command. INITIATE and READY commands may be larger than this if they contain a lot of metadata.
+
+* A peer is not authenticated until the handshake is done, and anyone who has the public key of a server can send it a HELLO command and an INITIATE command. An implementation SHOULD refuse an INITIATE or READY command that is larger than it needs, before it opens the box. libzmq refuses handshake commands larger than 65536 octets.
 
 ### Known Issues
 

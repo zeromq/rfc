@@ -429,6 +429,8 @@ The server SHALL act on the ZAP status code as follows:
 
 A handler MUST NOT accept a request with an empty credentials frame unless it is configured to allow anonymous clients.
 
+A handler SHALL refuse a request if it does not know the mechanism. A handler that was written for CURVE will receive requests with the mechanism "CURVE2" when the server starts to use CURVE2, and MUST NOT treat these as it treats NULL or CURVE requests.
+
 ## Generating Keys
 
 A permanent key pair SHALL be generated as defined by X-Wing. The secret key is 32 random octets, and the public key is calculated from the secret key. The secret key MUST come from a cryptographically secure random number generator, and MUST NOT be derived from a password.

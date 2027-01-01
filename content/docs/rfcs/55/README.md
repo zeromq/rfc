@@ -130,7 +130,9 @@ In both cases a peer that supports CURVE2 uses the CURVE mechanism, if it also s
 
 The security considerations of ZMTP 3.1 apply, together with these:
 
-* A peer that supports both CURVE and CURVE2 is not safe from an attacker who has, or will have, a quantum computer. The attacker can modify the version number in the greetings so that two such peers use CURVE, record their messages today, and decrypt them later. It can also calculate a permanent CURVE secret key from the public key, and then impersonate that peer. ZMTP 3.2 does not detect this. The only defense is to stop using CURVE. Thus, an application SHOULD support both mechanisms only while it upgrades its peers, and SHOULD remove its CURVE keys as soon as all its peers support CURVE2.
+* A peer that supports both CURVE and CURVE2 is not safe from an attacker who has, or will have, a quantum computer. The attacker can modify the version number in the greetings so that two such peers use CURVE, record their messages today, and decrypt them later. It can also calculate a permanent CURVE secret key from the public key, and then impersonate that peer. ZMTP 3.2 does not detect this. The only defense is to stop using CURVE. Thus, an application SHOULD remove the CURVE keys from each client and each server as soon as it can.
+
+* An attacker can force two peers to use CURVE only if both of them support it. An application can avoid this by upgrading all servers first. It deploys servers that support both mechanisms, then clients that support only CURVE2, and finally removes the CURVE keys from the servers. The same works if it upgrades all clients first. A new client SHOULD NOT support CURVE if all its servers support CURVE2, and a new server SHOULD NOT support CURVE if all its clients support CURVE2.
 
 * An application that is moving from CURVE to CURVE2 may forget to remove its CURVE keys, and thus continue to accept CURVE connections. An implementation SHOULD let the application discover the mechanism used by each connection.
 

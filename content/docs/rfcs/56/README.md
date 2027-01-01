@@ -448,7 +448,7 @@ int rc = zmq_curve2_keypair (public_key, secret_key);
 assert (rc == 0);
 ```
 
-To calculate the public key from an existing secret key, use the *zmq_curve2_public* function. The tool and the functions need a libzmq that was built with its draft API and libsodium 1.0.22 or later.
+To calculate the public key from an existing secret key, use the *zmq_curve2_public* function. The tool and the functions need a libzmq that was built with CURVE2 support (*--enable-curve2*) and libsodium 1.0.22 or later.
 
 Without the *--curve2* option, *curve_keygen* generates a CURVE key pair, which cannot be used for CURVE2.
 

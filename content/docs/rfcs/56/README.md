@@ -422,8 +422,8 @@ To perform authentication for the CURVE2 mechanism:
 The server SHALL act on the ZAP status code as follows:
 
 * If the status code is "200", the server SHALL send a READY command.
-* If the status code is "300", which is a temporary error, the server SHALL close the connection without sending an ERROR command.
-* If the status code is "400" or "500", the server SHALL send an ERROR command, with the status code as the error reason.
+* If the status code is "300", which is a temporary error, or "500", which is an internal error, the server SHALL close the connection without sending an ERROR command. The client can then try again.
+* If the status code is "400", the server SHALL send an ERROR command, with the status code as the error reason.
 
 A handler MUST NOT accept a request with an empty credentials frame unless it is configured to allow anonymous clients.
 

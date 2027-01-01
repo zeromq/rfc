@@ -33,8 +33,6 @@ ZMTP 3.2 thus lets a peer use the post-quantum CURVE2 mechanism with peers that 
 
 * A peer that supports both CURVE and CURVE2 chooses the mechanism according to the version number of the other peer.
 
-* ZMTP defines a *ZMTP-Version* metadata property that lets peers detect a downgrade attack.
-
 ### Related Specifications
 
 * http://rfc.zeromq.org/spec:23/ZMTP defines ZMTP v3.0.
@@ -103,7 +101,7 @@ A peer that supports both CURVE and CURVE2 SHALL use this strategy:
 
 This strategy works with ZMTP 3.0 and 3.1 peers, since such a peer sends its minor version number when it has read no more than 11 octets from the other peer.
 
-The greeting is sent in clear text and an attacker can modify it. To detect an attacker who modifies the version number to force two peers to use CURVE, peers SHALL use the ZMTP-Version property, which is explained below.
+The greeting is sent in clear text and an attacker can modify it, to force two peers that both support CURVE to use this mechanism. Supporting both mechanisms is thus meant only for the time it takes to upgrade all peers, see "Security Considerations" below.
 
 Here is the sequence of commands when both peers support CURVE and CURVE2:
 
@@ -117,32 +115,6 @@ C:initiate
                                         S:ready
 C:message...                            S:message...
 ```
-
-### The ZMTP-Version Property
-
-The ZMTP-Version property lets two peers detect that an attacker has modified the version number in a greeting. It repeats the version number inside the metadata, where the security mechanism protects it.
-
-The ZMTP-Version SHALL match this grammar:
-
-```
-zmtp-version = version-major version-minor
-version-major = OCTET
-version-minor = OCTET
-```
-
-The following rules apply:
-
-* A peer that supports both CURVE and CURVE2 SHALL send the ZMTP-Version property when it uses the CURVE mechanism.
-
-* Any other peer MAY send the ZMTP-Version property.
-
-* The value SHALL always be the version number that the sender sent in its greeting on this connection, even if its implementation supports a higher version.
-
-* When a peer receives a ZMTP-Version property, it SHALL compare this with the version number that it received in the greeting of the other peer. If the two are different, or if the value is not two octets, it MUST close the connection. It MUST do this before it sends or delivers any message on the connection.
-
-* When a peer does not receive a ZMTP-Version property it SHALL continue as normal, since the other peer may be using ZMTP 3.0 or 3.1.
-
-ZMTP 3.0 and 3.1 peers ignore this property. The property gives no protection with the NULL and PLAIN mechanisms, which do not protect their metadata. It is not needed with the CURVE2 mechanism, which authenticates the whole greeting except for the signature.
 
 ### Working with ZMTP 3.0 and 3.1 Peers
 
@@ -158,9 +130,7 @@ In both cases a peer that supports CURVE2 uses the CURVE mechanism, if it also s
 
 The security considerations of ZMTP 3.1 apply, together with these:
 
-* A peer that supports both CURVE and CURVE2 is protected from downgrade to CURVE by the ZMTP-Version property. This stops an attacker who forces two peers to use CURVE so that it can record their messages today and decrypt them later. The attacker may still record the client's CURVE handshake, including its metadata, since the server detects the downgrade only when it receives this metadata. No messages are sent.
-
-* The ZMTP-Version property does not stop an attacker who has a permanent CURVE secret key of one of the peers. An attacker with a quantum computer can calculate this key from the public key, at any time before the connection. It can then impersonate that peer to any peer that still supports CURVE, by claiming to support only ZMTP 3.1. The only defense is to stop using CURVE. Thus, an application SHOULD remove its CURVE keys as soon as all its peers support CURVE2.
+* A peer that supports both CURVE and CURVE2 is not safe from an attacker who has, or will have, a quantum computer. The attacker can modify the version number in the greetings so that two such peers use CURVE, record their messages today, and decrypt them later. It can also calculate a permanent CURVE secret key from the public key, and then impersonate that peer. ZMTP 3.2 does not detect this. The only defense is to stop using CURVE. Thus, an application SHOULD support both mechanisms only while it upgrades its peers, and SHOULD remove its CURVE keys as soon as all its peers support CURVE2.
 
 * An application that is moving from CURVE to CURVE2 may forget to remove its CURVE keys, and thus continue to accept CURVE connections. An implementation SHOULD let the application discover the mechanism used by each connection.
 

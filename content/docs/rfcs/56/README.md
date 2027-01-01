@@ -229,7 +229,7 @@ Each peer SHALL maintain two 32-octet values during the handshake. The transcrip
 
 ```
 MixHash (data):   H = SHA-256 (H || data)
-MixKey (secret):  CK = HKDF-Extract (CK, secret)
+MixKey (secret):  CK = HKDF-Extract (HKDF-Expand (CK, "CHAIN"), secret)
 ```
 
 Where "||" means concatenation. And we define how to derive a key:
@@ -237,6 +237,8 @@ Where "||" means concatenation. And we define how to derive a key:
 ```
 DeriveKey (label):  HKDF-Expand (CK, label || H)
 ```
+
+MixKey calculates the salt for HKDF-Extract using a label of its own, "CHAIN". CK is thus used only as a key for HKDF-Expand, each time with a different label. TLS 1.3 does the same when it moves from one secret to the next.
 
 Both peers SHALL perform these steps, in this order:
 
@@ -603,40 +605,40 @@ Prologue            030243555256453200000000000000000000000000000000000000000000
                     000000000000000000000000
 
 ;   Anonymous client
-K-hello             68b9126bd4d36719546da3695840948e491f7d8e1a8a688e20669469f9745fb6
-K-welcome           b06a85ec3a8ca933c9d47cbf5ea6f6d91cd86a7964936b28ef74512ef621c6cb
-K                   8cc04d22e376e5c9cb68471bcb87beb8aaed4c2f35abf0432612251945a57ece
-SHA-256 (HELLO)     9a1c52976840315cad09a9828c267598947ad0bebfc897d72f2b4e66a21ff433
-SHA-256 (WELCOME)   5c91b146869e2e5c382d1aba831899fd7cabbe749a2f37dadcb66664f72fdf71
-INITIATE            08494e495449415445bacc3a5f04d052f7f092850617025ba7a2047458e73503
-                    26f8bb9bb48a3c547a15fedbdcd0c8b8ccca15fcd95bb1c0f3a38f46
-READY               0552454144594e0f10a9f39744ff1e547fcc5e7c16f7444e2e693a28fab481cf
-                    c6d94b6b5a34d4ad3d72e9cc
-ERROR               054552524f5224169e0dea0e3b11e26cce194fa642c73d210869
-MESSAGE 1           074d4553534147450000000000000002d891155aabadd69a8d15d8b8c3ec7e68
-                    820a431ae556
-MESSAGE 2           074d4553534147450000000000000003d80cd1ae51cb238a084d974f03dd47cb
-                    091333489f74
-MESSAGE 3           074d4553534147450000000000000002a9337dddfa9b84538358a8405690a1b0
-                    5948609cab165cf6
+K-hello             226253ce17d4e6086ff3cbf903fb15dde6d26c0da4e4f008f1ca4e16b173c6ef
+K-welcome           858fd6be30bdc5d0c8b00b2625ae876d267fa37c17f6ea8fdaacdd7718ccca37
+K                   f39ad1e6b50c0aa372da2116fc9f0dd378c3ab2064654cc260ddca959daf8e22
+SHA-256 (HELLO)     0a3ef43d97897c5e0ccbfb6ea22c4a7a7e9fb520e432877cde655a423a91a200
+SHA-256 (WELCOME)   238fc534dd7d9ca1d8eeb9d5135ab8c99e81087a29439b3c5f294c651fc1b805
+INITIATE            08494e495449415445fbc548e02e6361629ea80696399361c9ff379f2ff7d964
+                    107c0007e50e3bbc773aabaa225e70b2412c5cc2589572d9cb6a46d8
+READY               0552454144590cea0fda903d18b6e408f29dc0a14d6db73ed8dd0d856791109c
+                    3bc0ba2abb6bc0439840101e
+ERROR               054552524f52c1c1ef0759eb5dfd93638bc2e63553e4f49729c7
+MESSAGE 1           074d45535341474500000000000000021c94a2b23b81976733b87a1b188804f6
+                    22292ad0743b
+MESSAGE 2           074d4553534147450000000000000003ce9a26306326f4ca509170e0329a14ae
+                    f4fd8c1cc85b
+MESSAGE 3           074d45535341474500000000000000026aced5f6ad7070cda5aca59dc6f21ad9
+                    a0052e4091c303ec
 
 ;   Client with permanent key
-K-hello             68b9126bd4d36719546da3695840948e491f7d8e1a8a688e20669469f9745fb6
-K-welcome           4f4dbeb8dcdbe9f3496ba4d613d0cfa5e55be2ae3be86a0f8f08046e52c6cf7a
-K                   62fbcf0ebf2a7d1c6fda4f3dc373f44cb349aa398ce2c890040df1b8c08b623c
-SHA-256 (HELLO)     4ed21dcb137acd0a705ffce2baf29ce7e8426795e9fb4471b349027049f43947
-SHA-256 (WELCOME)   a8bad625d0733a01eb92b56dbb2f9d278bb6aefec857cad49e5be8be60654262
-INITIATE            08494e49544941544534d4a90dfbee55782ea705c10c85a05e7a88a334babafe
-                    84772408b8c631e626197d133a99992040c42c8a32c522eedfb08522
-READY               05524541445930bceec23b6692c9fb802568c9ef0bfc07136b0b8da157135020
-                    dbfc30403efd8f1a625807d7
-ERROR               054552524f5270031943a2c1cacc4a6599ebf7457719b746354d
-MESSAGE 1           074d455353414745000000000000000272acd986d20d9b2068515978934af5fa
-                    eae9ed7f32c4
-MESSAGE 2           074d455353414745000000000000000385b558f5dc46166b8d7b2bbac9fafb8f
-                    f96437a8f037
-MESSAGE 3           074d4553534147450000000000000002c7cd6bc1aa69cb5e6168c8a79a1ca18d
-                    ec0d92628de68c12
+K-hello             226253ce17d4e6086ff3cbf903fb15dde6d26c0da4e4f008f1ca4e16b173c6ef
+K-welcome           c72ca6958ce0f1ad433eafee73c28734e3623689dd0674cc8dd219df8d9388de
+K                   0a9006972e8c4477c0a8d2f623b90a69f253775a8378399f7d920d02868021f7
+SHA-256 (HELLO)     c755f61dbc0fbfb3463eb93d6b62e13670ab04106e34365a385e1209daba5499
+SHA-256 (WELCOME)   b5a57a18c90f84f437573563e9a92b1a7d5449e1466aba9fd7163931c845bb06
+INITIATE            08494e4954494154458c9f190968bfd38ef8ad5fae957835bcb23332c0966b5a
+                    3d4a4c160ac303a84f6ccd33467f5589b83a5641df82c7e68235a87d
+READY               055245414459893fcb984e3b972664b66a9d1cdce295f777480d63197b45e1d9
+                    d422b8da27a7af38095e7861
+ERROR               054552524f52419ea52adcfec3425e13fce0b9f8614eee20461c
+MESSAGE 1           074d45535341474500000000000000025a65b2f5924b2b2d53e78485c1cb9160
+                    a6a7d2f1d86b
+MESSAGE 2           074d4553534147450000000000000003a955be58c9e38368ce2ce6f46348143c
+                    7ce09578aaa2
+MESSAGE 3           074d455353414745000000000000000272f210bd1c750d64756601f9a0f5c04b
+                    c72b4f46fb01b440
 ```
 
 An implementation must also reject low-order X25519 keys:

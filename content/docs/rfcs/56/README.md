@@ -348,7 +348,7 @@ The client MAY send MESSAGE commands when it has received a valid READY command.
 
 * The message box (17 or more octets). This SHALL contain the message data, encrypted with the session key K.
 
-The short nonce SHALL be 2 for the first MESSAGE command that a peer sends, and SHALL increase by exactly 1 for each further MESSAGE command. A peer SHALL NOT send more than 2^64-2 MESSAGE commands in one connection. The recipient SHALL verify that each short nonce has the expected value, and SHALL disconnect from a peer that sends any other value. This detects an attacker who replays, reorders, or removes MESSAGE commands.
+The short nonce SHALL be 2 for the first MESSAGE command that a peer sends, and SHALL increase by exactly 1 for each further MESSAGE command. A peer SHALL NOT send more than 2^64-2 MESSAGE commands in one connection. The recipient SHALL verify that each short nonce has the expected value, and SHALL disconnect from a peer that sends any other value. This detects an attacker who replays, reorders, or removes MESSAGE commands. It does not detect that the last MESSAGE commands of a connection are missing, if the connection is closed.
 
 The message payload consists of a flags field (1 octet) followed by zero or more octets of payload data. The flags field consists of a single octet containing various control flags. Bit 0 is the least significant bit (rightmost bit):
 

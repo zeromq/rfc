@@ -1,14 +1,14 @@
 ---
 slug: 56
-title: 56/ZMTP-CURVE2
-name: ZMTP CURVE2
+title: 56/ZMTP-CRYPT
+name: ZMTP CRYPT
 status: draft
 editor: Doron Somech <somdoron@gmail.com>
 ---
 
-The ZMTP CURVE2 mechanism provides secure authentication and confidentiality for [ZMTP 3.2](http://rfc.zeromq.org/spec:55), and is designed to resist attackers who have a quantum computer. It is the successor of [CurveZMQ](http://rfc.zeromq.org/spec:26), and replaces the elliptic curve key exchange with a hybrid post-quantum key encapsulation mechanism. It is intended for use on public networks where security requirements are high.
+The ZMTP CRYPT mechanism provides authentication and confidentiality for [ZMTP 3.2](http://rfc.zeromq.org/spec:55). The two peers start by agreeing on a *suite*, which defines the cryptographic algorithms and how the peers authenticate each other. This lets us replace the algorithms without replacing the protocol. This document specifies the protocol, and a first suite that is designed to resist attackers who have a quantum computer.
 
-See also: http://rfc.zeromq.org/spec:55/ZMTP, http://rfc.zeromq.org/spec:25/ZMTP-CURVE, http://rfc.zeromq.org/spec:26/CURVEZMQ, http://rfc.zeromq.org/spec:27/ZAP.
+See also: http://rfc.zeromq.org/spec:55/ZMTP, http://rfc.zeromq.org/spec:25/ZMTP-CURVE, http://rfc.zeromq.org/spec:27/ZAP, http://rfc.zeromq.org/spec:45/ZWS.
 
 ## Preamble
 
@@ -22,147 +22,285 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 ## Goals
 
-CURVE2 aims to provide at least the same level of security as CurveZMQ, and to keep this level of security against an attacker who has a quantum computer. That is, it aims to prevent eavesdropping, fraudulent data, altered data, replay attacks, amplification attacks, man-in-the-middle attacks, key theft attacks, identity attacks, and certain denial-of-service attacks.
+CRYPT aims to:
 
-Additionally, it aims to:
+* Provide secure communications over public networks. That is, prevent an attacker from reading, modifying, replaying, or inventing messages, and from impersonating a peer.
 
-* Protect traffic that an attacker records today, in order to decrypt it when quantum computers become available.
+* Let us add new algorithms, and remove old ones, without changing the protocol and without upgrading all peers at the same time.
 
-* Remain secure if either the post-quantum algorithm or the elliptic curve algorithm is broken, but not both.
+* Let the server decide which algorithms a connection uses, so that its operator can change them in one place.
 
-* Detect an attacker who modifies any part of the handshake, including the ZMTP greeting.
+* Support different ways to authenticate peers. In the suite that we define here, each client knows the public key of its server. A later suite can use certificates instead.
 
-* Make client authentication optional, so that a client that has no permanent key can still talk securely to a server.
+* Detect an attacker who modifies any part of the handshake, including the negotiation and the ZMTP greeting.
 
-* Provide interoperability between implementations written in arbitrary languages, by defining a specific command syntax and semantics that guarantee a command sent by one implementation can be correctly processed by another implementation.
+* Be simple to implement. A suite is a complete and fixed set of algorithms, so there are few combinations to implement and to review.
 
-* Be simple to implement, given libsodium 1.0.22 or later, or an equivalent library, in a given language.
+## Overall Operation
 
-* Reuse the format of the CurveZMQ MESSAGE command, so that implementations can share this code.
-
-CURVE2 has no options and no negotiation of algorithms. If we need to change any algorithm, we will define a new mechanism with a new name.
-
-## Implementation
-
-### Overall Operation of CURVE2
-
-CURVE2 is built on a *key encapsulation mechanism*, or KEM. A KEM key is a public/secret keypair. Anyone who has the public key can create a random secret, together with a *ciphertext* that carries this secret. Only the owner of the secret key can recover the secret from the ciphertext. Both sides then share a secret, and can use it to encrypt data.
-
-A KEM ciphertext does not identify the peer that created it. Thus, a peer proves its identity by showing that it can recover a secret that was sent to its public key.
-
-Servers have a long-term permanent key. Clients MAY have a long-term permanent key. For each connection, the client creates a short-term transient key. The server does not need a transient key.
-
-To start a secure connection the client needs the server permanent public key. It generates a transient key pair, and creates a secret for the server permanent key. It then sends a HELLO command to the server that contains its transient public key, and the ciphertext for the server. If the client has a permanent key, the HELLO command also contains the client permanent public key, encrypted so only the server can read it.
-
-The server, when it gets a HELLO, creates a secret for the client transient key. If the client sent a permanent public key, the server creates another secret for this key. It sends the ciphertexts back to the client in a WELCOME command. Both sides now have all the secrets, and calculate the session key from these. As far as the client is concerned, the server is now authenticated, since only the owner of the server permanent key can create a valid WELCOME.
-
-The client comes back with an INITIATE command that contains its metadata, encrypted with the session key. When the server opens this command, the client is authenticated, since only the owner of the client permanent key can calculate the session key. The server can then accept or refuse the client. If it accepts the client, it responds with a READY command that contains its own metadata. Both sides can then send messages and commands.
-
-This handshake provides a number of protections but mainly, *perfect forward security* (you cannot crack data encrypted using the session key even if you record it, and then later get access to the permanent keys) and *protection of client identity* (the client permanent public key is not sent in clear-text).
-
-### General Design
-
-CURVE2 has these commands: HELLO, WELCOME, INITIATE, READY, MESSAGE, and ERROR. A connection always starts with the client sending HELLO to the server, which responds with WELCOME:
+A CRYPT connection has three phases:
 
 ```
-C:HELLO
-S:WELCOME
+Negotiation     C:OFFER                     The suites that the client accepts
+                S:SELECT                    The suite that the server chose
+
+Handshake       C:HELLO                     Defined by the suite. These are the
+                S:WELCOME                   commands of the XWING-KEY suite
+
+Session         C:INITIATE                  Client metadata
+                S:READY                     Server metadata
+                C:MESSAGE | S:MESSAGE ...   Messages, in any order
 ```
 
-The client then sends an INITIATE command, and the server responds with READY:
+In the *negotiation*, the client sends the names of the suites that it accepts, and the server chooses one of them.
+
+In the *handshake*, the peers authenticate each other and agree on the session keys. The suite defines all the commands in this phase.
+
+In the *session*, the peers use the session keys to exchange metadata, and then messages. To refuse a client, the server sends an ERROR command in place of READY.
+
+The protocol defines the negotiation and the session, which are the same for all suites. It also defines the *transcript hash*, which covers everything that the peers sent before the session. The session keys depend on this hash, so if an attacker changes the negotiation or the handshake then the session cannot start.
+
+The application decides which peer is the client and which is the server. This does not depend on which peer binds and which peer connects.
+
+## The Protocol
+
+### Grammar
+
+The following ABNF grammar defines the protocol:
 
 ```
-C:INITIATE
-S:READY
-```
+crypt = negotiation handshake session
 
-After this exchange each side has authenticated the other and exchanged metadata for the connection. They can now send messages as MESSAGE commands, in any order and without any further synchronization:
+negotiation = C:offer S:select
+handshake = *( C:command | S:command )  ; Defined by the suite
+session = C:initiate ( S:ready *message | S:error )
 
-```
-C:MESSAGE | S:MESSAGE
-```
+;   Commands sent in clear text
+offer = %d5 "OFFER" metadata
+select = %d6 "SELECT" metadata
 
-Either peer can silently close their side of the connection at any time, and this can also happen due to network behavior. This is considered a soft error, and the disconnected peer MAY retry a connection after some suitable interval.
+;   Commands that hold a box
+initiate = %d8 "INITIATE" box       ; Box [metadata]
+ready = %d5 "READY" box             ; Box [metadata]
+error = %d5 "ERROR" box             ; Box [error-reason]
+message = %d7 "MESSAGE" box         ; Box [payload]
+box = *OCTET                        ; Format defined by the suite
 
-To reject a client explicitly, a server SHALL send an ERROR command in place of READY:
-
-```
-S:ERROR
-```
-
-This is considered a hard error, and the client SHALL NOT try to reconnect using the same credentials. A client peer SHALL NOT send ERROR to the server.
-
-As in CurveZMQ, the clients MUST know the server public key before they can connect. This is not a change of behavior for ZeroMQ applications, since CURVE works in the same way. The possible security models are also the same as in CurveZMQ, except that a client that does not identify itself no longer needs a permanent key:
-
-* Where clients do not have permanent keys. In this case the clients can be certain they are talking securely to the correct server, but the server does not know who the clients are. We call these *anonymous* clients. This fits the conventional Internet model where a browser talks securely to a website.
-
-* Where all clients share the same permanent key, that the server checks. In this case access to the server will be restricted to authorized clients. This fits the model of a private network over public infrastructure.
-
-* Where each client has its own permanent key, that the server checks. In this case the server can grant access to clients according to their authenticated identity.
-
-An attacker may steal a client public key but cannot do anything with this unless it can also steal the client's secret key.
-
-### High-level Grammar
-
-The following ABNF grammar defines the CURVE2 protocol from a high level:
-
-```
-curve2 = C:hello S:welcome
-         C:initiate ( S:ready *message | S:error )
-
-;   HELLO command, 2360 octets (anonymous) or 3576 octets
-hello = %d5 "HELLO" hello-version hello-client hello-ciphertext hello-box
-hello-version = %x2 %x0         ; CURVE2 major-minor version
-hello-client = 1216OCTET        ; Client public transient key C'
-hello-ciphertext = 1120OCTET    ; Ciphertext for server permanent key S
-hello-box = 16OCTET | 1232OCTET ; Box [client-key](K-hello)
-;   This is the text sent encrypted in the box
-client-key = 0OCTET | 1216OCTET ; Empty, or client public permanent key C
-
-;   WELCOME command, 1144 octets (anonymous) or 2264 octets
-welcome = %d7 "WELCOME" welcome-ciphertext welcome-box
-welcome-ciphertext = 1120OCTET  ; Ciphertext for client transient key C'
-welcome-box = 16OCTET | 1136OCTET   ; Box [client-ciphertext](K-welcome)
-;   This is the text sent encrypted in the box
-client-ciphertext = 0OCTET | 1120OCTET  ; Empty, or ciphertext for C
-
-;   INITIATE command, 25+ octets
-initiate = %d8 "INITIATE" initiate-box
-initiate-box = 16*OCTET         ; Box [metadata](K)
-;   This is the text sent encrypted in the box
 metadata = *property
 property = name value
-name = OCTET 1*255name-char
+name = OCTET 1*255name-char         ; Size of name, and name
 name-char = ALPHA | DIGIT | "-" | "_" | "." | "+"
 value = value-size value-data
-value-size = 4OCTET             ; Size in network order
-value-data = *OCTET             ; 0 or more octets
+value-size = 4OCTET                 ; Size in network order
+value-data = *OCTET                 ; 0 or more octets
 
-;   READY command, 22+ octets
-ready = %d5 "READY" ready-box
-ready-box = 16*OCTET            ; Box [metadata](K)
+error-reason = OCTET 0*255( SP | VCHAR )    ; Size of reason, and reason
 
-;   ERROR command, 23+ octets
-error = %d5 "ERROR" error-box
-error-box = 17*OCTET            ; Box [error-reason](K)
-;   This is the text sent encrypted in the box
-error-reason = OCTET 0*255( SP | VCHAR )
-
-;   MESSAGE command, 33+ octets
-message = %d7 "MESSAGE" message-nonce message-box
-message-nonce = 8OCTET          ; Short nonce, see below
-message-box = 17*OCTET          ; Box [payload](K)
-;   This is the text sent encrypted in the box
 payload = payload-flags payload-data
-payload-flags = OCTET           ; Explained below
-payload-data = *OCTET           ; 0 or more octets
+payload-flags = OCTET               ; Explained below
+payload-data = *OCTET               ; 0 or more octets
+
+;   Values of the "Suites" and "Suite" properties
+suites = suite-name *( "," suite-name )
+suite-name = 1*32suite-char
+suite-char = "A"-"Z" | DIGIT | "-" | "_"
 ```
 
-The command size is not part of the command encoding but is assumed to be a property of the command (in other words, known to the implementation when it encodes or decodes a command). [ZMTP 3.1](http://rfc.zeromq.org/spec:37) defines the grammar for the command size.
+Every command starts with the size of the command name and the name itself. The size of the whole command is not part of the command, and is known from the ZMTP frame that holds it.
 
-### Cryptographic Primitives
+Names of properties are not case-sensitive. A peer SHALL treat metadata as malformed if it does not follow the grammar, or if it has two properties with the same name. The value-size SHALL NOT be larger than 2^31-1.
 
-CURVE2 uses these primitives. The sizes are not configurable, and act as universal constants for CURVE2 implementations.
+A peer that receives a malformed command, or a command that it does not expect at this point, SHALL close the connection. It SHALL NOT send an ERROR command in this case.
+
+### Negotiation
+
+#### The OFFER Command
+
+The client SHALL send an OFFER command when the connection is open. This command SHALL have a property named "Suites", with the names of all suites that the client accepts for this connection, separated by commas. Their order has no meaning.
+
+The client SHALL offer only suites that the application has configured, by providing the keys or other credentials that the suite needs. In particular, if the application has configured the client to authenticate the server in one way, the client MUST NOT offer a suite that does this in another way.
+
+#### The SELECT Command
+
+The server SHALL choose one suite that the client offered and that the application has configured on the server. If there is more than one, the server SHALL use its own order of preference. An implementation SHOULD let the application set this order. If the application does not, newer suites SHOULD come before older ones.
+
+The server SHALL then send a SELECT command. This command SHALL have a property named "Suite", with the name of the chosen suite.
+
+If there is no suite that it can choose, the server SHALL close the connection. It SHALL NOT send an ERROR command, since nothing protects commands at this point and an attacker could forge one. The implementation SHOULD report the reason to the server application.
+
+The client SHALL close the connection if the chosen suite is not one that it offered.
+
+#### Extending the Negotiation
+
+A peer SHALL ignore suite names and properties that it does not know, in both commands. We can thus add suites and properties without breaking older peers.
+
+The OFFER and SELECT commands are sent in clear text, and the peers are not authenticated yet. They SHALL NOT hold sensitive data. They SHALL NOT be larger than 4096 octets each, and a peer SHALL close the connection if it receives a larger one.
+
+### The Transcript Hash
+
+Negotiation has a known weakness. An attacker who sits between two peers can change what they say, for example by removing the stronger suites from the offer. The peers then use a weaker suite than they could, and do not know it.
+
+To prevent this, each peer calculates a hash of everything that the two peers sent, as it saw it. The session keys depend on this hash. If both peers saw the same data, they calculate the same keys. If an attacker changed anything, they calculate different keys, and the next box does not open.
+
+The transcript hash H is calculated using the hash function of the chosen suite:
+
+```
+MixHash (data):   H = Hash (H || data)
+
+H = Hash ("CRYPT " || suite-name)
+MixHash (prologue)
+MixHash (OFFER)
+MixHash (SELECT)
+```
+
+where "||" means concatenation. The peers then continue with the handshake, as defined by the suite. All handshake commands SHALL be included, in the order in which they are sent.
+
+OFFER and SELECT are the whole commands, exactly as they were sent, including properties that the receiver does not know. The client has to keep its OFFER command until it knows the chosen suite.
+
+The *prologue* covers what the peers sent before the OFFER command. It depends on the transport, see "Using CRYPT with ZMTP" below. Another transport SHALL define its own prologue, which SHOULD cover all data that the peers used to agree on CRYPT. For WebSocket this is defined by [45/ZWS](http://rfc.zeromq.org/spec:45).
+
+The transcript hash is not a secret, and the peers never send it.
+
+This method is taken from two protocols that are widely used and studied. The name "transcript hash" and its use in calculating keys come from [TLS 1.3](http://tools.ietf.org/html/rfc8446), and the running hash and the prologue come from the [Noise Protocol Framework](https://noiseprotocol.org/noise.html).
+
+### Session
+
+#### Boxes
+
+When the handshake is done, both peers have two session keys: K-client, which encrypts the data that the client sends, and K-server, which encrypts the data that the server sends.
+
+We write "Box [X](K, name, n)" to mean a box that encrypts and authenticates the data X, using the key K, the name of the command that holds the box, and the number n. The suite defines how to do this. A box opens only with the same key, name, and number.
+
+Each peer SHALL number the boxes that it sends with its session key. The number is 0 for the first box, and increases by 1 for each further box. The peers do not send these numbers, since ZMTP runs over a transport that keeps the order of commands. The recipient counts the boxes that it receives.
+
+Thus, if an attacker replays, reorders, removes, or renames a command, the box does not open. A peer SHALL close the connection if it cannot open a box. A peer SHALL NOT use the same number twice with the same key, and SHALL close the connection before the number exceeds 2^64-1.
+
+The peers cannot detect that the last commands of a connection are missing, if the connection is closed.
+
+#### The INITIATE Command
+
+The client SHALL send an INITIATE command when the handshake is done and it has authenticated the server. This is the first box from the client, and holds the client metadata:
+
+```
+Box [metadata](K-client, "INITIATE", 0)
+```
+
+When the server has opened this box, it knows that the client owns the identity that it has shown in the handshake, if any. A server MUST NOT treat a client as authenticated before this.
+
+The server SHALL then decide whether it accepts the client, and respond as follows:
+
+* If it accepts the client, it SHALL send a READY command.
+
+* If it refuses the client, or does not accept its metadata, it SHALL send an ERROR command.
+
+* If it cannot decide because of a temporary problem, it SHALL close the connection without sending an ERROR command, so that the client can try again.
+
+#### The READY Command
+
+This is the first box from the server, and holds the server metadata:
+
+```
+Box [metadata](K-server, "READY", 0)
+```
+
+The server MAY send MESSAGE commands when it has sent a READY command. The client MAY do so when it has received a valid READY command and accepts the metadata.
+
+#### The ERROR Command
+
+The server sends this command in place of READY. It is then the first and only box from the server:
+
+```
+Box [error-reason](K-server, "ERROR", 0)
+```
+
+The client SHALL accept an ERROR command only in response to its INITIATE command, and only if the box opens. It SHALL then close the connection, and SHALL NOT connect again using the same credentials. In all other cases in which the connection is closed, the client MAY connect again.
+
+The server SHOULD wait for the client to close the connection, since the client may not receive the ERROR command if the server closes the connection first. It SHOULD close the connection itself if the client does not do so within a reasonable time. A client SHALL NOT send an ERROR command.
+
+#### The MESSAGE Command
+
+This command holds one frame of a message, or one ZMTP command:
+
+```
+Box [payload](K-client, "MESSAGE", n)       ; From the client, n is 1 or higher
+Box [payload](K-server, "MESSAGE", n)       ; From the server, n is 1 or higher
+```
+
+The payload is an octet with flags, followed by zero or more octets of data. Bit 0 is the least significant bit:
+
+* Bits 7-2: *Reserved*. The sender SHALL set these bits to zero, and the recipient SHALL ignore them.
+
+* Bit 1 (COMMAND): *ZMTP command*. A value of 1 indicates that the data is the body of a ZMTP command, such as SUBSCRIBE or PING. A value of 0 indicates that the data is a message frame.
+
+* Bit 0 (MORE): *More frames to follow*. A value of 1 indicates that more frames of the same message will follow. A value of 0 indicates that this is the last one. This bit SHALL be zero if the COMMAND bit is 1.
+
+### Using CRYPT with ZMTP
+
+The mechanism name SHALL be the 5 characters "CRYPT". [ZMTP 3.2](http://rfc.zeromq.org/spec:55) defines how a peer that supports both CURVE and CRYPT chooses between these.
+
+The prologue SHALL be 108 octets. It consists of octets 10 to 63 of the greeting sent by the client, followed by octets 10 to 63 of the greeting sent by the server. That is, the whole of each greeting except for the signature.
+
+Each MESSAGE command SHALL be sent as a single ZMTP message frame, with the MORE bit of the frame set to zero. All other commands, including those defined by the suite, SHALL be sent as ZMTP command frames.
+
+ZMTP commands that are sent after the READY command SHALL be sent in MESSAGE commands, with the COMMAND bit set to 1.
+
+### Authentication Using ZAP
+
+A server MAY use the [ZeroMQ Authentication Protocol](http://rfc.zeromq.org/spec:27) to decide whether it accepts a client. It SHALL send the request only after it has opened the INITIATE box.
+
+* The mechanism SHALL be the 5 characters "CRYPT".
+* The first credentials frame SHALL hold the name of the suite.
+* The suite defines the credentials frames that follow.
+
+The server SHALL act on the status code as follows:
+
+* If the status code is "200", the server SHALL send a READY command.
+* If the status code is "300" or "500", the server SHALL close the connection without sending an ERROR command, so that the client can try again.
+* If the status code is "400", the server SHALL send an ERROR command, with the status code as the error reason.
+
+A handler SHALL refuse a request if it does not know the mechanism or the suite. It MUST NOT accept an anonymous client unless it is configured to do so.
+
+### Defining a Suite
+
+A suite is everything between the SELECT command and the session keys. It is a fixed set of algorithms, without any options. To change any part of a suite, we define a new suite with a new name.
+
+The specification of a suite SHALL define:
+
+* The name of the suite.
+
+* The hash function for the transcript hash.
+
+* The format of a box, and how it uses the key, the name of the command, and the number.
+
+* The handshake commands. There can be any number of these, from both peers. Their names SHALL be different from the names of the commands that the protocol defines.
+
+* How the client authenticates the server, whether the server can authenticate the client, and the ZAP credentials that describe the client.
+
+* How the peers calculate K-client and K-server.
+
+Each suite SHALL have these properties:
+
+* The session keys depend on the transcript hash, which covers all handshake commands.
+
+* The session keys are different for each connection, even if one of the peers does not generate random data correctly or is an attacker who repeats old commands.
+
+* An attacker who records a connection, and later steals the permanent keys of both peers, cannot calculate the session keys.
+
+* The client has authenticated the server when the handshake is done. If the client shows an identity, only the owner of this identity can calculate the session keys, or the handshake proves this in another way.
+
+* The identity of the client is not sent in clear text.
+
+All suites intended for public interoperability SHALL be defined as ZeroMQ RFCs.
+
+For example, a suite can use certificates. The client then does not know the public key of the server when it connects. The server sends its certificate during the handshake, and proves that it owns the key in the certificate. Such a suite needs other handshake commands, but the negotiation and the session do not change.
+
+## The XWING-KEY Suite
+
+In this suite, the client knows the public key of the server before it connects, as in CURVE. The client MAY have a permanent key of its own, which the server can use to authenticate it. A client that has no permanent key is *anonymous*: it knows that it talks to the correct server, but the server does not know who the client is.
+
+The name of this suite is "XWING-KEY". An implementation of CRYPT SHOULD support it.
+
+### Algorithms
 
 | Purpose | Algorithm | libsodium functions |
 |---------|-----------|---------------------|
@@ -171,298 +309,113 @@ CURVE2 uses these primitives. The sizes are not configurable, and act as univers
 | Key derivation | HKDF-SHA-256 | crypto_kdf_hkdf_sha256_* |
 | Box | XSalsa20-Poly1305 | crypto_secretbox_easy |
 
-X-Wing is a hybrid KEM that combines ML-KEM-768 and X25519. It SHALL be implemented as defined by [draft-connolly-cfrg-xwing-kem-11](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html). Later changes to X-Wing do not affect this specification. A public key is 1216 octets, a secret key is 32 octets, a ciphertext is 1120 octets, and a secret is 32 octets.
+**X-Wing** is a *key encapsulation mechanism*, or KEM. Anyone who has a public key can create a random secret, together with a *ciphertext* that carries it. Only the owner of the secret key can recover the secret from the ciphertext. X-Wing combines ML-KEM-768, which is designed to resist quantum computers, with X25519. It remains secure if one of these is broken, but not both.
 
-The last 32 octets of a public key or a ciphertext are an X25519 public key. An attacker can choose a low-order key, so that X25519 returns 32 zero octets. The X-Wing draft does not say what to do in this case. A peer SHALL reject a public key or a ciphertext if X25519 returns all zeros. The libsodium functions do this.
+X-Wing SHALL be implemented as defined by [draft-connolly-cfrg-xwing-kem-11](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html). Later changes to X-Wing do not affect this suite. A public key is 1216 octets, a secret key is 32 octets, a ciphertext is 1120 octets, and a secret is 32 octets. A peer SHALL make these checks, which the libsodium functions do:
 
-The first 1184 octets of a public key are an ML-KEM-768 public key. A peer SHALL check this key as section 7.2 of [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) requires, and SHALL reject a public key that fails the check. The libsodium functions do this.
+* The first 1184 octets of a public key are an ML-KEM-768 public key. A peer SHALL check this key as section 7.2 of [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) requires, and SHALL reject a public key that fails the check.
 
-HKDF is defined by [RFC 5869](http://tools.ietf.org/html/rfc5869). We write HKDF-Extract (salt, secret) and HKDF-Expand (key, info), where the output is always 32 octets.
+* The last 32 octets of a public key or a ciphertext are an X25519 public key. A peer SHALL reject a public key or a ciphertext if X25519 returns all zeros.
 
-We use the notation "Box [X](K)" to mean a cryptographic box that encrypts and authenticates X using the 32-octet symmetric key K, and a 24-octet nonce. An encrypted box is always 16 octets larger than the clear-text data it holds. This is the same box that CurveZMQ uses, once the CurveZMQ peers have calculated their shared key.
+**HKDF** is defined by [RFC 5869](http://tools.ietf.org/html/rfc5869). We write HKDF-Extract (salt, secret) and HKDF-Expand (key, info), where the output is always 32 octets.
 
-#### Nonces
+**The box** is XSalsa20-Poly1305, and is 16 octets larger than the data it holds. The 24-octet nonce consists of the name of the command, padded with zero octets to 16 octets, followed by the number of the box as an 8-octet integer in network order.
 
-The nonce for each box SHALL consist of a 16-character prefix followed by a short nonce, which is an 8-octet integer in network order:
+### Handshake
 
-| Box | Prefix | Short nonce |
-|-----|--------|-------------|
-| hello-box | "CurveZMQHELLO---" | 1 |
-| welcome-box | "CurveZMQWELCOME-" | 1 |
-| initiate-box | "CurveZMQINITIATE" | 1 |
-| ready-box | "CurveZMQREADY---" | 1 |
-| error-box | "CurveZMQERROR---" | 1 |
-| message-box from client | "CurveZMQMESSAGEC" | 2 or higher |
-| message-box from server | "CurveZMQMESSAGES" | 2 or higher |
-
-Only the MESSAGE command carries its short nonce, since the others are constant.
-
-### The Transcript Hash
-
-CURVE2 protects the handshake with a *transcript hash*. This is a property that CurveZMQ does not have.
-
-The problem that this solves is that a connection starts in clear text. An attacker who sits between the client and the server can modify the ZMTP greeting, and neither peer can see this. For example, imagine that a future version of ZMTP adds a stronger mechanism, and that both peers support it. The attacker changes the version number in both greetings, so that each peer believes the other is older. The peers then use a weaker mechanism than they could, and do not know it.
-
-To prevent this, each peer calculates a hash of the conversation, as it saw it. This covers:
-
-* The greeting sent by the client and the greeting sent by the server, except for the signatures. This is the prologue.
-* The server public permanent key.
-* The HELLO command and the WELCOME command.
-
-Each peer then uses this hash, together with the shared secrets, to calculate the session key. If both peers saw the same conversation, they calculate the same session key. If an attacker modified any part of it, the peers calculate different keys. The next box does not open, and the peer that received it closes the connection.
-
-The transcript hash is not a secret, and the peers never send it. An attacker may be able to calculate it, but this does not help, since the session key also depends on the shared secrets.
-
-The transcript hash does not need to cover the commands that follow WELCOME, since these are encrypted and authenticated with the session key.
-
-CurveZMQ has no equivalent. Its vouch ties the client transient key to the server permanent key, but nothing protects the greeting. The transcript hash protects only peers that use CURVE2. If both peers also support CURVE, an attacker can make them use that mechanism. [ZMTP 3.2](http://rfc.zeromq.org/spec:55) explains how the server detects this.
-
-This design is not new, and is taken from two protocols that are widely used and studied:
-
-* The [Noise Protocol Framework](https://noiseprotocol.org/noise.html), by Trevor Perrin, is the source of the running hash, the chaining key, and the prologue. Noise authenticates the hash as associated data of each encrypted message.
-
-* [TLS 1.3](http://tools.ietf.org/html/rfc8446) is the source of the name "transcript hash", and of the method we use to calculate keys from a chaining secret, a label, and the hash (see sections 4.4.1 and 7.1).
-
-### Calculating the Keys
-
-Each peer SHALL maintain two 32-octet values during the handshake. The transcript hash H covers the conversation, as explained above. The *chaining key* CK covers all the secrets the peers have shared. We define two operations on these values:
-
-```
-MixHash (data):   H = SHA-256 (H || data)
-MixKey (secret):  CK = HKDF-Extract (HKDF-Expand (CK, "CHAIN"), secret)
-```
-
-Where "||" means concatenation. And we define how to derive a key:
-
-```
-DeriveKey (label):  HKDF-Expand (CK, label || H)
-```
-
-MixKey calculates the salt for HKDF-Extract using a label of its own, "CHAIN". CK is thus used only as a key for HKDF-Expand, each time with a different label. TLS 1.3 does the same when it moves from one secret to the next.
-
-Both peers SHALL perform these steps, in this order:
-
-```
-;   Start
-H = SHA-256 ("CURVE2_X-Wing_HKDF-SHA256_XSalsa20-Poly1305")
-CK = H
-MixHash (prologue)
-MixHash (S)                     ; Server public permanent key
-
-;   HELLO
-MixHash (first 2344 octets of HELLO)    ; Everything before hello-box
-MixKey (secret from hello-ciphertext)
-K-hello = DeriveKey ("HELLO")
-MixHash (hello-box)
-
-;   WELCOME
-MixHash (first 1128 octets of WELCOME)  ; Everything before welcome-box
-MixKey (secret from welcome-ciphertext)
-K-welcome = DeriveKey ("WELCOME")
-MixHash (welcome-box)
-
-;   Session key
-MixKey (secret from client-ciphertext)  ; 32 zero octets if anonymous
-K = DeriveKey ("SESSION")
-```
-
-The octets of a command start with the size of the command name, and do not include the ZMTP command size.
-
-The prologue binds the handshake to its context. For ZMTP, this is defined in "Using CURVE2 with ZMTP" below. The peers SHALL use the same prologue, or the handshake will fail.
-
-The peers SHALL discard H, CK, K-hello, K-welcome, all the secrets, and the client transient secret key c' as soon as they have calculated the session key K. They SHALL discard K when they close the connection. They MUST NOT store any of these in permanent storage, nor share them in any way.
-
-### CURVE2 Commands
-
-We explain how each command is encrypted, the contents of each command, and the semantics of each command. Note that we work with up to three pairs of keys:
+The handshake uses up to three key pairs:
 
 * The server has a permanent key pair, called S (public) and s (secret).
 * The client MAY have a permanent key pair, called C and c.
 * The client generates a transient key pair for the connection, called C' and c'.
 
+It consists of a HELLO command from the client and a WELCOME command from the server:
+
+```
+hello = %d5 "HELLO" hello-client hello-ciphertext hello-box
+hello-client = 1216OCTET            ; Client public transient key C'
+hello-ciphertext = 1120OCTET        ; Ciphertext for S
+hello-box = 16OCTET | 1232OCTET     ; Box [client-key](K-hello, "HELLO", 0)
+client-key = 0OCTET | 1216OCTET     ; Empty, or client public permanent key C
+
+welcome = %d7 "WELCOME" welcome-ciphertext welcome-box
+welcome-ciphertext = 1120OCTET      ; Ciphertext for C'
+welcome-box = 16OCTET | 1136OCTET   ; Box [client-ciphertext](K-welcome, "WELCOME", 0)
+client-ciphertext = 0OCTET | 1120OCTET  ; Empty, or ciphertext for C
+```
+
+Each ciphertext carries a secret. The peers combine the secrets to calculate the session keys, and each secret has its own purpose:
+
+* Only the server can recover the secret for S. This authenticates the server.
+* Only the client can recover the secret for C', and C' exists only for this connection. This protects recorded connections if the permanent keys are stolen later.
+* Only the owner of c can recover the secret for C. This authenticates the client.
+
 #### The HELLO Command
 
-The first command on a CURVE2 connection is the HELLO command. The client SHALL send a HELLO command after opening the stream connection. This command SHALL be 2360 octets long if the client is anonymous, and 3576 octets long if the client has a permanent key. It has the following fields:
+The client SHALL send a HELLO command when it has received the SELECT command. This command is 2358 octets if the client is anonymous, and 3574 octets if it has a permanent key. The client SHALL generate a new key pair C' and a new ciphertext for each connection.
 
-* The command ID, which is [5]"HELLO".
-
-* The CURVE2 version number, which SHALL be the two octets 2 and 0.
-
-* The client's public transient key C' (1216 octets). The client SHALL generate a unique key pair for each connection it creates to a server.
-
-* A ciphertext (1120 octets), that the client SHALL create using the server's permanent key S.
-
-* The hello box (16 or 1232 octets). This SHALL contain the client's public permanent key C (1216 octets) or, if the client is anonymous, SHALL be empty. It is encrypted with the key K-hello.
-
-The server SHALL validate all fields and SHALL reject and disconnect clients who send malformed HELLO commands. The server SHALL NOT send an ERROR command in this case.
-
-At this stage the client has not proven that it owns the permanent key C. The server MUST NOT treat the client as authenticated, and MUST NOT ask for any authentication decision, until it has received a valid INITIATE command.
+At this point the client has not proven that it owns the permanent key C.
 
 #### The WELCOME Command
 
-The server SHALL respond to a valid HELLO command with a WELCOME command. This command SHALL be 1144 octets long if the client is anonymous, and 2264 octets long if the client sent a permanent key. It has the following fields:
+The server SHALL respond to a valid HELLO command with a WELCOME command. This command is 1144 octets if the client is anonymous, and 2264 octets if it sent a permanent key. The server SHALL create new ciphertexts for each connection. If it cannot create a ciphertext, since a key that the client sent is not valid, it SHALL close the connection.
 
-* The command ID, which is [7]"WELCOME".
+A client that has a permanent key SHALL close the connection if the welcome box is empty, and an anonymous client SHALL close the connection if it is not.
 
-* A ciphertext (1120 octets), that the server SHALL create using the client's transient key C'.
+When the client has opened the welcome box, it has authenticated the server. It calculates the session keys and sends the INITIATE command.
 
-* The welcome box (16 or 1136 octets). This SHALL contain a ciphertext (1120 octets) that the server creates using the client's permanent key C or, if the client is anonymous, SHALL be empty. It is encrypted with the key K-welcome.
+### Calculating the Keys
 
-The server SHALL create new ciphertexts for each WELCOME command it sends.
+Each peer has a *chaining key* CK, which covers all the secrets, in addition to the transcript hash H. We define two operations:
 
-If a public key that the client sent is not valid, so that the server cannot create a ciphertext, the server SHALL disconnect the client.
+```
+MixKey (secret):    CK = HKDF-Extract (HKDF-Expand (CK, "CHAIN"), secret)
+DeriveKey (label):  HKDF-Expand (CK, label || H)
+```
 
-The WELCOME command is always smaller than the HELLO command, so an attacker who spoofs a sender IP address cannot use the server to overwhelm an innocent 3rd party with response data.
+Both peers SHALL perform these steps, in this order. H already covers the negotiation:
 
-The client SHALL validate all fields and SHALL disconnect from servers that send malformed WELCOME commands. A client that has a permanent key MUST disconnect if the welcome box is empty, and an anonymous client MUST disconnect if it is not.
+```
+CK = H
+MixHash (S)
 
-#### The INITIATE Command
+;   HELLO
+MixHash (first 2342 octets of HELLO)    ; Everything before hello-box
+MixKey (secret for S)
+K-hello = DeriveKey ("HELLO")
+MixHash (hello-box)
 
-The client SHALL respond to a valid WELCOME with an INITIATE command. This command SHALL be at least 25 octets long and have the following fields:
+;   WELCOME
+MixHash (first 1128 octets of WELCOME)  ; Everything before welcome-box
+MixKey (secret for C')
+K-welcome = DeriveKey ("WELCOME")
+MixHash (welcome-box)
 
-* The command ID, which is [8]"INITIATE".
+;   Session keys
+MixKey (secret for C)                   ; 32 zero octets if anonymous
+K-client = DeriveKey ("CLIENT")
+K-server = DeriveKey ("SERVER")
+```
 
-* The initiate box (16 or more octets), which contains the client metadata (0 or more octets), encrypted with the session key K.
+The peers SHALL discard H, CK, K-hello, K-welcome, all the secrets, and the transient secret key c' as soon as they have calculated the session keys. They SHALL discard the session keys when they close the connection. They MUST NOT store any of these in permanent storage, nor share them in any way.
 
-The metadata consists of a list of properties consisting of name and value as size-specified strings. The name SHALL be 1 to 255 characters. Zero-sized names are not valid. The case (upper or lower) of names SHALL NOT be significant. The value SHALL be 0 to 2^31-1 octets of opaque binary data. Zero-sized values are allowed. The semantics of the value depend on the property. The value size field SHALL be four octets, in network order. Note that this size field will mostly not be aligned in memory.
+### ZAP Credentials
 
-The server SHALL validate all fields and SHALL reject and disconnect clients who send malformed INITIATE commands. The server SHALL NOT send an ERROR command in this case.
+The name of the suite is followed by one credentials frame, which holds the 1216-octet permanent public key C. If the client is anonymous this frame SHALL be empty.
 
-When the server has opened the initiate box, it knows that the client owns the permanent key C, if it sent one. The server MAY then authenticate the client based on this key. If the client does not pass authentication, or if the server does not accept the client metadata, the server SHALL respond with an ERROR command. If the server cannot make a decision because of a temporary problem, it SHALL close the connection without sending an ERROR command, so that the client can try again. If the client passes authentication the server SHALL send a READY command and MAY then immediately send MESSAGE commands.
-
-#### The READY Command
-
-The server SHALL respond to a valid INITIATE command from a client that passes authentication with a READY command. This command SHALL be at least 22 octets long and have the following fields:
-
-* The command ID, which is [5]"READY".
-
-* The ready box (16 or more octets). This SHALL contain metadata of the same format as sent in the INITIATE command, encrypted with the session key K.
-
-The client SHALL validate all fields and SHALL disconnect from servers who send malformed READY commands.
-
-The client MAY validate the meta-data. If the client accepts the meta-data, it SHALL then expect MESSAGE commands from the server.
-
-#### The MESSAGE Command
-
-The client MAY send MESSAGE commands when it has received a valid READY command. The server MAY send MESSAGE commands when it has sent a READY command. This command SHALL be at least 33 octets long and have the following fields:
-
-* The command ID, which is [7]"MESSAGE".
-
-* A short nonce (8 octets). The nonce SHALL be implicitly prefixed with the 16 characters "CurveZMQMESSAGES" (from server) or "CurveZMQMESSAGEC" (from client) to form the 24-octet nonce used to encrypt and decrypt the message box.
-
-* The message box (17 or more octets). This SHALL contain the message data, encrypted with the session key K.
-
-The short nonce SHALL be 2 for the first MESSAGE command that a peer sends, and SHALL increase by exactly 1 for each further MESSAGE command. A peer SHALL NOT send more than 2^64-2 MESSAGE commands in one connection. The recipient SHALL verify that each short nonce has the expected value, and SHALL disconnect from a peer that sends any other value. This detects an attacker who replays, reorders, or removes MESSAGE commands. It does not detect that the last MESSAGE commands of a connection are missing, if the connection is closed.
-
-The message payload consists of a flags field (1 octet) followed by zero or more octets of payload data. The flags field consists of a single octet containing various control flags. Bit 0 is the least significant bit (rightmost bit):
-
-* Bits 7-2: *Reserved*. These bits are reserved for future use. The sender SHALL set them to zero, and the recipient SHALL ignore them.
-
-* Bit 1 (COMMAND): *ZMTP command*. A value of 1 indicates that the payload data is the body of a ZMTP command, such as SUBSCRIBE or PING. A value of 0 indicates that the payload data is message data.
-
-* Bit 0 (MORE): *More messages to follow*. A value of 1 indicates that more messages will follow. A value of 0 indicates that there are no more messages to follow. The sender SHALL set this bit to zero if the COMMAND bit is 1.
-
-The recipient SHALL validate the size, the short nonce, and the message box of each MESSAGE command, and SHALL disconnect from peers who send malformed MESSAGE commands. A server SHALL NOT send an ERROR command in response to an invalid MESSAGE command.
-
-#### The ERROR Command
-
-A server SHALL indicate that it refuses a client by sending an ERROR command back to the client, in response to a valid INITIATE command. The server SHALL disconnect the client silently in all other failure cases. This command SHALL be 23 or more octets long and have the following fields:
-
-* The command ID, which is [5]"ERROR".
-
-* The error box (17 or more octets). This SHALL contain the error reason, which is a length-specified string of 0 to 255 ASCII characters, encrypted with the session key K.
-
-The client SHALL accept an ERROR command only when it is waiting for a READY command, and only if it can open the error box. In all other cases the client SHALL treat the ERROR command as malformed, and disconnect. This is a soft error, and the client MAY retry a connection.
-
-When the client has accepted an ERROR command it SHALL close the connection. The server SHALL NOT send any command after ERROR, and SHALL disconnect the client if it receives another command. The server SHOULD wait for the client to close the connection, since the client may not receive the ERROR command if the server closes the connection first. The server SHOULD close the connection itself if the client does not do this within a reasonable time.
-
-### Differences from CurveZMQ
-
-* Permanent and transient keys are X-Wing keys, and not Curve25519 keys. CurveZMQ keys cannot be used with CURVE2.
-
-* The server does not have a transient key. The fresh secrets that it creates for the client serve the same purpose.
-
-* The client permanent key is optional. In CurveZMQ a client that does not want to identify itself must still generate a permanent key.
-
-* The client sends its permanent public key in the HELLO command, and not in the INITIATE command. This lets the server authenticate the client without an extra round-trip. The cost is that client identity has weaker protection, see "Known Issues" below.
-
-* There is no vouch. The client proves that it owns its permanent key by calculating the session key.
-
-* There is no cookie. The server must keep state for the client after it receives a HELLO command. CurveCP uses the cookie to protect against clients that spoof their IP address over UDP. CURVE2 runs over a connected protocol, which already protects against this.
-
-* The session key depends on a hash of the ZMTP greetings and of the whole HELLO and WELCOME commands. If an attacker modifies any of these, the handshake fails. See "The Transcript Hash" above.
-
-* The HELLO, WELCOME, INITIATE, and READY commands do not carry nonces, since each box has a unique key and nonce prefix.
-
-* The ERROR command is encrypted and authenticated, so an attacker cannot send a false ERROR command to make a client stop connecting.
-
-* The recipient of a MESSAGE command checks that short nonces increase by exactly 1. The format of the command is the same as in CurveZMQ.
-
-* We document the COMMAND bit in the MESSAGE payload flags. Existing implementations of CurveZMQ already use this bit, but the CurveZMQ specification does not mention it.
-
-## Using CURVE2 with ZMTP
-
-The mechanism name SHALL be the 6 characters "CURVE2".
-
-The prologue SHALL be 108 octets. It consists of octets 10 to 63 of the greeting sent by the client, followed by octets 10 to 63 of the greeting sent by the server. That is, the whole of each greeting except for the signature. Each peer uses the greeting that it sent, and the greeting that it received.
-
-[ZMTP 3.2](http://rfc.zeromq.org/spec:55) defines how a peer that supports both CURVE and CURVE2 chooses between these.
-
-The HELLO, WELCOME, INITIATE, READY, and ERROR commands SHALL be sent as ZMTP command frames. Each MESSAGE command SHALL be sent as a single ZMTP message frame, with the MORE bit of the frame set to zero. The MORE bit of the message is in the payload flags. This is how libzmq uses CURVE.
-
-ZMTP commands that are sent after the handshake SHALL be sent in MESSAGE commands, with the COMMAND bit of the payload flags set to 1.
-
-An application or transport that uses CURVE2 without a ZMTP greeting SHALL define its own prologue. The prologue SHOULD contain any data that the peers have used to agree on CURVE2. For WebSocket, [45/ZWS](http://rfc.zeromq.org/spec:45) does this.
-
-## Authentication Using ZAP
-
-A server MAY use the [ZeroMQ Authentication Protocol](http://rfc.zeromq.org/spec:27) to authenticate clients. The server SHALL send its request only after it has received a valid INITIATE command.
-
-To perform authentication for the CURVE2 mechanism:
-
-* The mechanism SHALL be the 6 characters "CURVE2".
-* The credentials SHALL consist of one frame, which holds the 1216-octet permanent public key of the client. If the client is anonymous this frame SHALL be empty.
-
-The server SHALL act on the ZAP status code as follows:
-
-* If the status code is "200", the server SHALL send a READY command.
-* If the status code is "300", which is a temporary error, or "500", which is an internal error, the server SHALL close the connection without sending an ERROR command. The client can then try again.
-* If the status code is "400", the server SHALL send an ERROR command, with the status code as the error reason.
-
-A handler MUST NOT accept a request with an empty credentials frame unless it is configured to allow anonymous clients.
-
-A handler SHALL refuse a request if it does not know the mechanism. A handler that was written for CURVE will receive requests with the mechanism "CURVE2" when the server starts to use CURVE2, and MUST NOT treat these as it treats NULL or CURVE requests.
-
-## Generating Keys
+### Permanent Keys
 
 A permanent key pair SHALL be generated as defined by X-Wing. The secret key is 32 random octets, and the public key is calculated from the secret key. The secret key MUST come from a cryptographically secure random number generator, and MUST NOT be derived from a password.
 
-The key pair is generated once, by its owner. The owner SHALL keep the secret key private, and distributes the public key to its peers. The peers MUST receive the public key in a way that an attacker cannot modify.
+The owner of the key pair SHALL keep the secret key private. The peers MUST receive the public key in a way that an attacker cannot modify.
 
-### Using ZeroMQ
+A key pair MUST NOT be used for any other purpose, and in particular not for another suite.
 
-The *curve_keygen* command-line tool of libzmq generates a CURVE2 key pair, and prints it in Z85 format:
+When keys are represented as printable text, they SHALL be encoded using [32/Z85](http://rfc.zeromq.org/spec:32). A public key is 1520 characters and a secret key is 40 characters. A CURVE secret key also has 40 characters, so applications SHOULD store the name of the suite together with the key.
 
-```
-curve_keygen --curve2
-```
+Implementations SHOULD provide a tool and a function that generate a key pair, and a function that calculates the public key from a secret key.
 
-An application can do the same using the *zmq_curve2_keypair* function:
-
-```
-char public_key[1521];
-char secret_key[41];
-int rc = zmq_curve2_keypair (public_key, secret_key);
-assert (rc == 0);
-```
-
-To calculate the public key from an existing secret key, use the *zmq_curve2_public* function. The tool and the functions need a libzmq that was built with CURVE2 support (*--enable-curve2*) and libsodium 1.0.22 or later.
-
-Without the *--curve2* option, *curve_keygen* generates a CURVE key pair, which cannot be used for CURVE2.
-
-Other implementations of CURVE2 SHOULD provide an equivalent tool and function. These SHOULD produce the public key and the secret key in Z85 format, as explained in "Encoding Keys as Text" below.
-
-### Using libsodium
+#### Generating Keys Using libsodium
 
 This C program generates a key pair using libsodium 1.0.22 or later, and prints it in Z85 format using libzmq:
 
@@ -495,7 +448,7 @@ int main (void)
 
 To calculate the public key from an existing secret key, use crypto_kem_xwing_seed_keypair with the secret key as the seed.
 
-### Using OpenSSL
+#### Generating Keys Using OpenSSL
 
 OpenSSL 3.5 or later supports ML-KEM-768 and X25519, though not X-Wing itself. These shell commands generate a key pair by calculating each half of the public key separately. They write the binary keys to the files secret.key (32 octets) and public.key (1216 octets):
 
@@ -525,57 +478,55 @@ The two hexadecimal strings are the fixed PKCS #8 headers for an ML-KEM-768 seed
 
 To check this method, use a secret.key that holds the seed of the server permanent key S from "Test Vectors" below. The SHA-256 hash of public.key must then be the value given there.
 
-## Encoding Keys as Text
-
-When keys are represented as printable text, they SHALL be encoded using [32/Z85](http://rfc.zeromq.org/spec:32). A public key is 1520 characters and a secret key is 40 characters.
-
-Note that a CURVE2 secret key has the same size as a CurveZMQ secret key, and that nothing in the key shows which one it is. Applications SHOULD take care to store them under different names. A key pair MUST NOT be used for both mechanisms.
-
 ## Security Considerations
 
-### Specific Defenses
+### The Protocol
 
-CURVE2 has defenses against these specific attacks:
+* The transcript hash protects the negotiation only while the suites are secure. If an attacker can break a suite during the handshake, and both peers accept this suite, then the attacker can make them use it, and can calculate the transcript hash and the keys that they expect. The only defense is to stop accepting the suite. An application SHOULD thus remove a suite from its peers as soon as it can.
 
-* *Recording data for later decryption,* in which an attacker stores traffic until it has a quantum computer. The session key depends on secrets that are protected by ML-KEM-768. The attacker would need to break both ML-KEM-768 and X25519.
+* To move to a new suite, first add it to all servers, then replace the old suite on the clients, and finally remove the old suite from the servers. The same works in the other direction. Peers need to accept both suites only during the move.
 
-* *Man-in-the-middle attacks,* in which an attacker sits between the client and the server. The attacker cannot recover the secret that the client sends to the server permanent key, so cannot create a valid WELCOME.
+* An application that is moving to a new suite may forget to remove the old one. An implementation SHOULD let the application discover the suite used by each connection.
 
-* *Client impersonation,* in which an attacker has the client permanent public key. The attacker cannot recover the secret in the WELCOME command, so cannot create a valid INITIATE. This holds even if the attacker has stolen the server permanent secret key.
+* A peer is not authenticated until the handshake is done, and anyone can connect to a server. An implementation SHOULD limit the number of handshakes in progress, and SHOULD close connections that do not complete the handshake after a suitable interval. It SHOULD refuse handshake, INITIATE, and READY commands that are larger than it needs, before it processes them. We suggest a limit of 65536 octets.
 
-* *Key theft attacks,* in which an attacker records traffic and later steals the permanent keys. The session key also depends on a secret that the server sends to the client transient key, which no longer exists.
+* If an implementation lets the application limit the size of messages, and this limit also applies to the commands before READY, it SHOULD refuse a limit that is too low for the suites that the application has configured.
 
-* *Replaying data,* in which an attacker captures commands and re-sends them later to imitate a valid peer. The server creates new secrets for each connection, so a replayed HELLO command leads to a different session key, and the attacker cannot continue.
+* An implementation MUST NOT show the other peer why it closes a connection, neither by what it sends nor by the time that it takes. It SHALL compare secret data, and the authenticators of boxes, in constant time.
 
-* *Downgrade attacks,* in which an attacker modifies the greeting. The greeting is part of the prologue, so the handshake fails. If both peers also support CURVE, an attacker can make them use that mechanism, and the server then closes the connection, see ZMTP 3.2.
+* An implementation MUST use a cryptographically secure random number generator.
 
-* *Amplification attacks,* in which an attacker makes small requests that generate large responses. The WELCOME command is always smaller than the HELLO command.
+* An observer can see the suites that the client offers, the chosen suite, and the sizes of all messages.
 
-### Implementation Notes
+### The XWING-KEY Suite
 
-* An implementation MUST use a cryptographically secure random number generator for all keys and ciphertexts.
+This suite has defenses against these specific attacks:
 
-* X-Wing does not report all invalid ciphertexts. It may instead return a random secret. An implementation MUST NOT treat a peer as valid until it has opened a box successfully.
+* *Recording data for later decryption,* in which an attacker stores traffic until it has a quantum computer. The attacker would need to break both ML-KEM-768 and X25519.
 
-* An implementation MUST NOT show the peer which check failed when it refuses a command, whether by what it sends or by the time that it takes. It SHALL compare secret data, and the authenticators of boxes, in constant time. The libsodium functions do this.
+* *Man-in-the-middle attacks,* in which an attacker sits between the client and the server. The attacker cannot recover the secret for S, so cannot create a valid WELCOME command.
 
-* The server performs one decapsulation and up to two encapsulations for each HELLO command, before it knows who the client is. An implementation SHOULD limit the number of handshakes in progress, and SHOULD close connections that do not complete the handshake after a suitable interval.
+* *Client impersonation,* in which an attacker has the public key of a client. The attacker cannot recover the secret for C, so cannot create a valid INITIATE command. This holds even if the attacker has stolen the secret key of the server.
 
-* An implementation MAY apply the limit that the application sets for the size of messages to handshake commands. In this case it SHOULD refuse a limit lower than 3576 octets, which is the size of the largest HELLO command. INITIATE and READY commands may be larger than this if they contain a lot of metadata.
+* *Key theft,* in which an attacker records traffic and later steals the permanent keys. The session keys also depend on the secret for C', and c' no longer exists.
 
-* A peer is not authenticated until the handshake is done, and anyone who has the public key of a server can send it a HELLO command and an INITIATE command. An implementation SHOULD refuse an INITIATE or READY command that is larger than it needs, before it opens the box. libzmq refuses handshake commands larger than 65536 octets.
+* *Replaying data,* in which an attacker captures commands and sends them again later. The server creates new secrets for each connection, so a repeated HELLO command leads to different session keys.
 
-### Known Issues
+These are its limits:
 
-* An attacker who steals the server permanent secret key can decrypt the HELLO commands it has recorded, and discover the permanent public keys of the clients. It cannot decrypt any metadata or messages. CurveZMQ protects client identity in this case.
+* X-Wing does not report all invalid ciphertexts. It may instead return a random secret. An implementation MUST NOT treat a peer as valid until it has opened a box.
+
+* The server performs one decapsulation and up to two encapsulations for each HELLO command, before it knows who the client is.
+
+* An attacker who steals the secret key of the server can decrypt the HELLO commands that it has recorded, and discover the permanent public keys of the clients. It cannot decrypt any metadata or messages.
 
 * An observer can see from the size of the HELLO command whether a client is anonymous.
 
-* This protocol is based on the "pqIK" handshake pattern of [Post Quantum Noise](https://eprint.iacr.org/2022/539), but is not identical to it. This protocol has not yet had an independent security review, and SHOULD NOT become a stable specification before it has.
+* The handshake is based on the "pqIK" pattern of [Post Quantum Noise](https://eprint.iacr.org/2022/539), but is not identical to it. It has not yet had an independent security review, and this specification SHOULD NOT become stable before it has.
 
 ## Test Vectors
 
-These test vectors let implementations verify that they calculate the same keys and commands. We write "seq (a, n)" to mean n octets, where the first octet has value a and each following octet increases by 1.
+These test vectors let implementations verify that they calculate the same keys and commands for the XWING-KEY suite. We write "seq (a, n)" to mean n octets, where the first octet has value a and each following octet increases by 1.
 
 The X-Wing key pairs are generated from these seeds (crypto_kem_xwing_seed_keypair):
 
@@ -591,54 +542,53 @@ The ciphertexts are created using these seeds (crypto_kem_xwing_enc_deterministi
 
 An implementation MUST NOT use fixed seeds for any other purpose than testing.
 
-The greetings have version 3.2, mechanism "CURVE2", and as-server 0. The INITIATE metadata is a Socket-Type of "DEALER" followed by an empty Identity. The READY metadata is a Socket-Type of "ROUTER". The ERROR reason is "400". MESSAGE 1 and MESSAGE 2 are the first two sent by the client, with flags 1 and payload data "Hello", then flags 0 and payload data "World". MESSAGE 3 is the first one sent by the server, with flags 2 (COMMAND), and holds a PING command with a TTL of zero and no context. READY and ERROR are alternatives, and are never both sent on one connection.
+The greetings have version 3.2, mechanism "CRYPT", and as-server 0. The client offers only "XWING-KEY". The INITIATE metadata is a Socket-Type of "DEALER" followed by an empty Identity. The READY metadata is a Socket-Type of "ROUTER". The ERROR reason is "400". MESSAGE 1 and MESSAGE 2 are the first two sent by the client, with flags 1 and data "Hello", then flags 0 and data "World". MESSAGE 3 is the first one sent by the server, with flags 2 (COMMAND), and holds a PING command with a TTL of zero and no context. READY and ERROR are alternatives, and are never both sent on one connection.
 
-All values are in hexadecimal. Public keys, HELLO, and WELCOME are given as the SHA-256 hash of the whole value.
+All values are in hexadecimal. H is the transcript hash after the negotiation. Public keys, HELLO, and WELCOME are given as the SHA-256 hash of the whole value.
 
 ```
 SHA-256 (S)         c9a3565ffde4f72b51661be391ee13e46378d7f06dd5c8bf5af9d2cfb5b8336b
 SHA-256 (C)         a1f324bc0701f1234fbba7b11901023b3644f3bb8c6eb4ee4368d7e859eb6228
 SHA-256 (C')        16d45093092340243d45658677c5da16fdb08ba7cfdbfcf24f43f1535a84ab27
-Prologue            0302435552564532000000000000000000000000000000000000000000000000
-                    0000000000000000000000000000000000000000000003024355525645320000
+Prologue            0302435259505400000000000000000000000000000000000000000000000000
+                    0000000000000000000000000000000000000000000003024352595054000000
                     0000000000000000000000000000000000000000000000000000000000000000
                     000000000000000000000000
+OFFER               054f4646455206537569746573000000095857494e472d4b4559
+SELECT              0653454c454354055375697465000000095857494e472d4b4559
+H                   5182f57fb72209b0024b43b9e1c93127d9789e9c1141e16e5ed1e9230b851499
 
 ;   Anonymous client
-K-hello             226253ce17d4e6086ff3cbf903fb15dde6d26c0da4e4f008f1ca4e16b173c6ef
-K-welcome           858fd6be30bdc5d0c8b00b2625ae876d267fa37c17f6ea8fdaacdd7718ccca37
-K                   f39ad1e6b50c0aa372da2116fc9f0dd378c3ab2064654cc260ddca959daf8e22
-SHA-256 (HELLO)     0a3ef43d97897c5e0ccbfb6ea22c4a7a7e9fb520e432877cde655a423a91a200
-SHA-256 (WELCOME)   238fc534dd7d9ca1d8eeb9d5135ab8c99e81087a29439b3c5f294c651fc1b805
-INITIATE            08494e495449415445fbc548e02e6361629ea80696399361c9ff379f2ff7d964
-                    107c0007e50e3bbc773aabaa225e70b2412c5cc2589572d9cb6a46d8
-READY               0552454144590cea0fda903d18b6e408f29dc0a14d6db73ed8dd0d856791109c
-                    3bc0ba2abb6bc0439840101e
-ERROR               054552524f52c1c1ef0759eb5dfd93638bc2e63553e4f49729c7
-MESSAGE 1           074d45535341474500000000000000021c94a2b23b81976733b87a1b188804f6
-                    22292ad0743b
-MESSAGE 2           074d4553534147450000000000000003ce9a26306326f4ca509170e0329a14ae
-                    f4fd8c1cc85b
-MESSAGE 3           074d45535341474500000000000000026aced5f6ad7070cda5aca59dc6f21ad9
-                    a0052e4091c303ec
+SHA-256 (HELLO)     925c9fbf5cb0de7f0f3ebc83a32138936268288c78f32be1c06aa97be597d4b9
+K-hello             ac1483887a22f418fe1bca8a630a89c9ae46bf3498eec27b72acbf18da7f53de
+SHA-256 (WELCOME)   2054a803db3e088bafc7d8fd8dfaeb17b344a2ff89505669d824cd45067c909c
+K-welcome           dffadf096a775dfbf8ce86bb52d280920edb755e908708703c1c6b3d460a3311
+K-client            3a7a6efda33cd31af04302112ef90e70ab01e336360918cb1ee012e547ce4b10
+K-server            d3d258504990a367d5d0aaaf298799abd1b085e8838146e0748f57ca1d1f1f54
+INITIATE            08494e495449415445e8d0df87e11d9252e4235260ed0def8d8b49212a5c6c39
+                    c54c6d516c9216c6bf67de577d53855336313541ae29516903ab35fa
+READY               0552454144591fcfc1da436f3979db9146832a654ff266b27b0e568d107037b5
+                    cf666637a1b573141b52c72e
+ERROR               054552524f52666a2b2e33d74be5a3ffdcdb3f7bea36310ca83c
+MESSAGE 1           074d45535341474504e5d9d8cba51ee3a300d0ef3fe2ff8d8369bfaaab5c
+MESSAGE 2           074d455353414745fd3e96a84f1fd6f1a9e0e050c9b58e6982ac99e13de6
+MESSAGE 3           074d455353414745489e17eca81d73419306d55e732d86d213fcbb694303b712
 
 ;   Client with permanent key
-K-hello             226253ce17d4e6086ff3cbf903fb15dde6d26c0da4e4f008f1ca4e16b173c6ef
-K-welcome           c72ca6958ce0f1ad433eafee73c28734e3623689dd0674cc8dd219df8d9388de
-K                   0a9006972e8c4477c0a8d2f623b90a69f253775a8378399f7d920d02868021f7
-SHA-256 (HELLO)     c755f61dbc0fbfb3463eb93d6b62e13670ab04106e34365a385e1209daba5499
-SHA-256 (WELCOME)   b5a57a18c90f84f437573563e9a92b1a7d5449e1466aba9fd7163931c845bb06
-INITIATE            08494e4954494154458c9f190968bfd38ef8ad5fae957835bcb23332c0966b5a
-                    3d4a4c160ac303a84f6ccd33467f5589b83a5641df82c7e68235a87d
-READY               055245414459893fcb984e3b972664b66a9d1cdce295f777480d63197b45e1d9
-                    d422b8da27a7af38095e7861
-ERROR               054552524f52419ea52adcfec3425e13fce0b9f8614eee20461c
-MESSAGE 1           074d45535341474500000000000000025a65b2f5924b2b2d53e78485c1cb9160
-                    a6a7d2f1d86b
-MESSAGE 2           074d4553534147450000000000000003a955be58c9e38368ce2ce6f46348143c
-                    7ce09578aaa2
-MESSAGE 3           074d455353414745000000000000000272f210bd1c750d64756601f9a0f5c04b
-                    c72b4f46fb01b440
+SHA-256 (HELLO)     a1809e5307d03ef9532606935a2e1edc167de4e0965896584797b2618b9d6ea4
+K-hello             ac1483887a22f418fe1bca8a630a89c9ae46bf3498eec27b72acbf18da7f53de
+SHA-256 (WELCOME)   9f91f01b2f3cc6d69ea9542f238f3f071a008460c0b0e80435a44718d2448a18
+K-welcome           e1081e8e4b5aa068c9ae997eeb991fee0dc5b568565aa5e590f660dc0a497852
+K-client            d337313ce38f2a4da92eb2458bbb3cd838d9fe10fb279009b35c60e858830d37
+K-server            fc9881f89303581689591850fd6c212d3a918237bf6ea33cd966b9e986e1bfaf
+INITIATE            08494e495449415445b2e8960e96c511714eaee2e1c968bf0f895042076f391c
+                    591dcb1e7a349bb17f86cb4d99b0367f3df456d364f7eda621411e56
+READY               05524541445915e27631371110a2fbb0529673102c58048057825c8708370b3f
+                    14331f90fc63ef63c52cba80
+ERROR               054552524f525bf11736e7ed2467d49dd16337eca7073499712c
+MESSAGE 1           074d45535341474545c30c2d5cdf9500331bb7361e4bb81373f6036d8286
+MESSAGE 2           074d455353414745af79e23587e8035fc5190cda2cf8d5d663a993bbd19a
+MESSAGE 3           074d455353414745eb93efe5574d709930e2808746b277a7cc2142d954e01983
 ```
 
 An implementation must also reject low-order X25519 keys:

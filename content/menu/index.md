@@ -22,7 +22,7 @@ bookMenuLevels: 1
   * [51/P2P]({{< relref "/docs/rfcs/51/README.md" >}})
   * [52/CHANNEL]({{< relref "/docs/rfcs/52/README.md" >}})
   * [55/ZMTP]({{< relref "/docs/rfcs/55/README.md" >}})
-  * [56/ZMTP-CURVE2]({{< relref "/docs/rfcs/56/README.md" >}})
+  * [56/ZMTP-CRYPT]({{< relref "/docs/rfcs/56/README.md" >}})
   
 * Stable
   * [4/ZPL]({{< relref "/docs/rfcs/4/README.md" >}})

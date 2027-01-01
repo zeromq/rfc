@@ -404,7 +404,9 @@ The prologue SHALL be 108 octets. It consists of octets 10 to 63 of the greeting
 
 [ZMTP 3.2](http://rfc.zeromq.org/spec:55) defines how a peer that supports both CURVE and CURVE2 chooses between these.
 
-ZMTP commands that are sent after the handshake SHALL be sent in MESSAGE commands, with the COMMAND bit set to 1.
+The HELLO, WELCOME, INITIATE, READY, and ERROR commands SHALL be sent as ZMTP command frames. Each MESSAGE command SHALL be sent as a single ZMTP message frame, with the MORE bit of the frame set to zero. The MORE bit of the message is in the payload flags. This is how libzmq uses CURVE.
+
+ZMTP commands that are sent after the handshake SHALL be sent in MESSAGE commands, with the COMMAND bit of the payload flags set to 1.
 
 An application or transport that uses CURVE2 without a ZMTP greeting SHALL define its own prologue. The prologue SHOULD contain any data that the peers have used to agree on CURVE2.
 

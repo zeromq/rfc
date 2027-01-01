@@ -175,6 +175,8 @@ X-Wing is a hybrid KEM that combines ML-KEM-768 and X25519. It SHALL be implemen
 
 The last 32 octets of a public key or a ciphertext are an X25519 public key. An attacker can choose a low-order key, so that X25519 returns 32 zero octets. The X-Wing draft does not say what to do in this case. A peer SHALL reject a public key or a ciphertext if X25519 returns all zeros. The libsodium functions do this.
 
+The first 1184 octets of a public key are an ML-KEM-768 public key. A peer SHALL check this key as section 7.2 of [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) requires, and SHALL reject a public key that fails the check. The libsodium functions do this.
+
 HKDF is defined by [RFC 5869](http://tools.ietf.org/html/rfc5869). We write HKDF-Extract (salt, secret) and HKDF-Expand (key, info), where the output is always 32 octets.
 
 We use the notation "Box [X](K)" to mean a cryptographic box that encrypts and authenticates X using the 32-octet symmetric key K, and a 24-octet nonce. An encrypted box is always 16 octets larger than the clear-text data it holds. This is the same box that CurveZMQ uses, once the CurveZMQ peers have calculated their shared key.

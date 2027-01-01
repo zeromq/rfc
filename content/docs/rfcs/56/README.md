@@ -173,6 +173,8 @@ CURVE2 uses these primitives. The sizes are not configurable, and act as univers
 
 X-Wing is a hybrid KEM that combines ML-KEM-768 and X25519. It SHALL be implemented as defined by [draft-connolly-cfrg-xwing-kem-11](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html). Later changes to X-Wing do not affect this specification. A public key is 1216 octets, a secret key is 32 octets, a ciphertext is 1120 octets, and a secret is 32 octets.
 
+The last 32 octets of a public key or a ciphertext are an X25519 public key. An attacker can choose a low-order key, so that X25519 returns 32 zero octets. The X-Wing draft does not say what to do in this case. A peer SHALL reject a public key or a ciphertext if X25519 returns all zeros. The libsodium functions do this.
+
 HKDF is defined by [RFC 5869](http://tools.ietf.org/html/rfc5869). We write HKDF-Extract (salt, secret) and HKDF-Expand (key, info), where the output is always 32 octets.
 
 We use the notation "Box [X](K)" to mean a cryptographic box that encrypts and authenticates X using the 32-octet symmetric key K, and a 24-octet nonce. An encrypted box is always 16 octets larger than the clear-text data it holds. This is the same box that CurveZMQ uses, once the CurveZMQ peers have calculated their shared key.
@@ -626,3 +628,8 @@ MESSAGE 2           074d455353414745000000000000000385b558f5dc46166b8d7b2bbac9fa
 MESSAGE 3           074d4553534147450000000000000002c7cd6bc1aa69cb5e6168c8a79a1ca18d
                     ec0d92628de68c12
 ```
+
+An implementation must also reject low-order X25519 keys:
+
+* Replace the last 32 octets of S with zeros. Creating a ciphertext for this key SHALL fail.
+* Replace the last 32 octets of the ciphertext for S with zeros. Opening it with the secret key s SHALL fail.

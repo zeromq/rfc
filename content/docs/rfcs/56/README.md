@@ -398,7 +398,9 @@ When the client has accepted an ERROR command it SHALL close the connection. The
 
 The mechanism name SHALL be the 6 characters "CURVE2".
 
-The CURVE2 mechanism uses the greeting as-server field to identify which peer is "client" and which peer is "server". The client SHALL set this field to zero, and the server SHALL set this field to 1. If both peers send the same value, they SHALL close the connection.
+The application decides which peer is the "client" and which peer is the "server". The CURVE2 mechanism does not use the greeting as-server field. Both peers SHOULD set this field to zero, and a peer SHALL NOT act on the value that it receives. This is how libzmq uses CURVE.
+
+If both peers are clients, each receives a HELLO command that it does not expect, and closes the connection. If both peers are servers, each waits for a HELLO command. A peer SHOULD thus limit the time that it waits for the handshake.
 
 The prologue SHALL be 108 octets. It consists of octets 10 to 63 of the greeting sent by the client, followed by octets 10 to 63 of the greeting sent by the server. That is, the whole of each greeting except for the signature. Each peer uses the greeting that it sent, and the greeting that it received.
 
@@ -579,7 +581,7 @@ The ciphertexts are created using these seeds (crypto_kem_xwing_enc_deterministi
 
 An implementation MUST NOT use fixed seeds for any other purpose than testing.
 
-The greetings have version 3.2, mechanism "CURVE2", and as-server 0 (client) and 1 (server). The INITIATE metadata is a Socket-Type of "DEALER" followed by an empty Identity. The READY metadata is a Socket-Type of "ROUTER". The ERROR reason is "400". MESSAGE 1 and MESSAGE 2 are the first two sent by the client, with flags 1 and payload data "Hello", then flags 0 and payload data "World". MESSAGE 3 is the first one sent by the server, with flags 2 (COMMAND), and holds a PING command with a TTL of zero and no context. READY and ERROR are alternatives, and are never both sent on one connection.
+The greetings have version 3.2, mechanism "CURVE2", and as-server 0. The INITIATE metadata is a Socket-Type of "DEALER" followed by an empty Identity. The READY metadata is a Socket-Type of "ROUTER". The ERROR reason is "400". MESSAGE 1 and MESSAGE 2 are the first two sent by the client, with flags 1 and payload data "Hello", then flags 0 and payload data "World". MESSAGE 3 is the first one sent by the server, with flags 2 (COMMAND), and holds a PING command with a TTL of zero and no context. READY and ERROR are alternatives, and are never both sent on one connection.
 
 All values are in hexadecimal. Public keys, HELLO, and WELCOME are given as the SHA-256 hash of the whole value.
 
@@ -589,42 +591,42 @@ SHA-256 (C)         a1f324bc0701f1234fbba7b11901023b3644f3bb8c6eb4ee4368d7e859eb
 SHA-256 (C')        16d45093092340243d45658677c5da16fdb08ba7cfdbfcf24f43f1535a84ab27
 Prologue            0302435552564532000000000000000000000000000000000000000000000000
                     0000000000000000000000000000000000000000000003024355525645320000
-                    0000000000000000000000000100000000000000000000000000000000000000
+                    0000000000000000000000000000000000000000000000000000000000000000
                     000000000000000000000000
 
 ;   Anonymous client
-K-hello             9967bbd9e39f38077965e25b15837d37d73f3658b4e2202a9d26e0390b3a18fa
-K-welcome           07cf1b7cc7d6bace0eb66f46460f81913734e195a9d917e2a2affc0c16a009f1
-K                   b69366d3b6e0e6cd7be0e6967e271dd88900e3bc25d8f0238689620e465fd5e9
-SHA-256 (HELLO)     c28713c9864ccd86077d9c33f04ae9eabe41335fc4856ec0eb6626aa8812b31b
-SHA-256 (WELCOME)   5cda72eb9d3ef38e2a657cfb5c554dce3abfe41ce2e4c6b156d5463a198f4e00
-INITIATE            08494e495449415445a662f11585b09219d32f2684a3677b4f5f7085f769ab6a
-                    e569470033b030b21e3ccf49bc072c87a5a4f3fdc3157571067287f5
-READY               05524541445903651d1563c0204f5c25c811c2c529bde3aaafe06e9096fa2570
-                    bf89ca7b7dd29dd115fd6cea
-ERROR               054552524f5244c67f02fa8b2acdd54e419d0b8975536ee3a4c2
-MESSAGE 1           074d45535341474500000000000000028206eb8638e9c0b835167ddebcc26345
-                    c5444e27fabc
-MESSAGE 2           074d4553534147450000000000000003edbc32ca13f4c02e60e1f4b8cce97679
-                    aaee772d9d3f
-MESSAGE 3           074d45535341474500000000000000026a2da14b45ad6a49cba737dbe0eb3052
-                    8523e335b78aefad
+K-hello             68b9126bd4d36719546da3695840948e491f7d8e1a8a688e20669469f9745fb6
+K-welcome           b06a85ec3a8ca933c9d47cbf5ea6f6d91cd86a7964936b28ef74512ef621c6cb
+K                   8cc04d22e376e5c9cb68471bcb87beb8aaed4c2f35abf0432612251945a57ece
+SHA-256 (HELLO)     9a1c52976840315cad09a9828c267598947ad0bebfc897d72f2b4e66a21ff433
+SHA-256 (WELCOME)   5c91b146869e2e5c382d1aba831899fd7cabbe749a2f37dadcb66664f72fdf71
+INITIATE            08494e495449415445bacc3a5f04d052f7f092850617025ba7a2047458e73503
+                    26f8bb9bb48a3c547a15fedbdcd0c8b8ccca15fcd95bb1c0f3a38f46
+READY               0552454144594e0f10a9f39744ff1e547fcc5e7c16f7444e2e693a28fab481cf
+                    c6d94b6b5a34d4ad3d72e9cc
+ERROR               054552524f5224169e0dea0e3b11e26cce194fa642c73d210869
+MESSAGE 1           074d4553534147450000000000000002d891155aabadd69a8d15d8b8c3ec7e68
+                    820a431ae556
+MESSAGE 2           074d4553534147450000000000000003d80cd1ae51cb238a084d974f03dd47cb
+                    091333489f74
+MESSAGE 3           074d4553534147450000000000000002a9337dddfa9b84538358a8405690a1b0
+                    5948609cab165cf6
 
 ;   Client with permanent key
-K-hello             9967bbd9e39f38077965e25b15837d37d73f3658b4e2202a9d26e0390b3a18fa
-K-welcome           c7a27a9363d698c6c5bf456ec2629328059606a7e08bf822da14f67f83d1f716
-K                   f083e823fe13661437e42136fc129ed739e724e27e50f0c68c17a464d99f4aaf
-SHA-256 (HELLO)     3852b510646b4b54e37f079f9fb95a5e0d538add4e3e6ac40ef8bb45c369fdb4
-SHA-256 (WELCOME)   0830290d132403ed9e34fe818180d60d262fea51a71bc4ba2c3918647cf39e52
-INITIATE            08494e495449415445116b14dc0ee0234835b171915e191af72aaa31873bda35
-                    577d83f9f3d8f81f19c09d270d33e414dd0c796e25362313b8214105
-READY               055245414459c1681d55721a00c3f2554cf966184fcc7794a50619a8e3cbceeb
-                    6a028dd0b753ee2fa517b8a9
-ERROR               054552524f52f9d5a6573fd04c3a023b4f7d2020d7b18d4963ea
-MESSAGE 1           074d4553534147450000000000000002bfaa279ae4b7b119a8f6af19bda21995
-                    82d663c142ad
-MESSAGE 2           074d455353414745000000000000000365541ae685fb06ad653784d20ece4252
-                    d92be98ae996
-MESSAGE 3           074d45535341474500000000000000024f9aea894e070dfccd367ab7f44c739d
-                    bf63b4be01c9697c
+K-hello             68b9126bd4d36719546da3695840948e491f7d8e1a8a688e20669469f9745fb6
+K-welcome           4f4dbeb8dcdbe9f3496ba4d613d0cfa5e55be2ae3be86a0f8f08046e52c6cf7a
+K                   62fbcf0ebf2a7d1c6fda4f3dc373f44cb349aa398ce2c890040df1b8c08b623c
+SHA-256 (HELLO)     4ed21dcb137acd0a705ffce2baf29ce7e8426795e9fb4471b349027049f43947
+SHA-256 (WELCOME)   a8bad625d0733a01eb92b56dbb2f9d278bb6aefec857cad49e5be8be60654262
+INITIATE            08494e49544941544534d4a90dfbee55782ea705c10c85a05e7a88a334babafe
+                    84772408b8c631e626197d133a99992040c42c8a32c522eedfb08522
+READY               05524541445930bceec23b6692c9fb802568c9ef0bfc07136b0b8da157135020
+                    dbfc30403efd8f1a625807d7
+ERROR               054552524f5270031943a2c1cacc4a6599ebf7457719b746354d
+MESSAGE 1           074d455353414745000000000000000272acd986d20d9b2068515978934af5fa
+                    eae9ed7f32c4
+MESSAGE 2           074d455353414745000000000000000385b558f5dc46166b8d7b2bbac9fafb8f
+                    f96437a8f037
+MESSAGE 3           074d4553534147450000000000000002c7cd6bc1aa69cb5e6168c8a79a1ca18d
+                    ec0d92628de68c12
 ```

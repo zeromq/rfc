@@ -128,7 +128,7 @@ Two peers that both support CURVE and CURVE2 always use CURVE2, unless an attack
 
 This works since CURVE encrypts and authenticates the metadata, so the attacker cannot remove the property. The server closes the connection before either peer has sent a message, and the attacker gets only the metadata of the client. The client MAY connect again.
 
-A peer SHALL use this property only when the mechanism was chosen by the ZMTP greeting, as this document specifies.
+A peer SHALL use this property only when the mechanism was chosen by the ZMTP greeting, as this document specifies, or by a WebSocket sub-protocol, as [45/ZWS](http://rfc.zeromq.org/spec:45) specifies.
 
 ### Working with ZMTP 3.0 and 3.1 Peers
 
@@ -151,9 +151,3 @@ The security considerations of ZMTP 3.1 apply, together with these:
 * An application that is moving from CURVE to CURVE2 may forget to remove its CURVE keys, and thus continue to accept CURVE connections. An implementation SHOULD let the application discover the mechanism used by each connection.
 
 * CURVE2 handshake commands are larger than those of other mechanisms. If an implementation lets the application limit the size of incoming messages, and this limit also applies to handshake commands, the implementation SHOULD refuse a limit that is too low for the CURVE2 handshake.
-
-## Topics for Discussion
-
-This draft is open for discussion. The following topics at least are still on the table:
-
-* [45/ZWS](http://rfc.zeromq.org/spec:45) selects the mechanism using a WebSocket sub-protocol, and not a ZMTP greeting. It needs a "ZWS2.0/CURVE2" sub-protocol, and rules for choosing between this and "ZWS2.0/CURVE".

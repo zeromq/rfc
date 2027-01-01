@@ -412,7 +412,7 @@ The HELLO, WELCOME, INITIATE, READY, and ERROR commands SHALL be sent as ZMTP co
 
 ZMTP commands that are sent after the handshake SHALL be sent in MESSAGE commands, with the COMMAND bit of the payload flags set to 1.
 
-An application or transport that uses CURVE2 without a ZMTP greeting SHALL define its own prologue. The prologue SHOULD contain any data that the peers have used to agree on CURVE2.
+An application or transport that uses CURVE2 without a ZMTP greeting SHALL define its own prologue. The prologue SHOULD contain any data that the peers have used to agree on CURVE2. For WebSocket, [45/ZWS](http://rfc.zeromq.org/spec:45) does this.
 
 ## Authentication Using ZAP
 

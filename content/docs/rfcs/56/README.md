@@ -350,13 +350,13 @@ The short nonce SHALL be 2 for the first MESSAGE command that a peer sends, and 
 
 The message payload consists of a flags field (1 octet) followed by zero or more octets of payload data. The flags field consists of a single octet containing various control flags. Bit 0 is the least significant bit (rightmost bit):
 
-* Bits 7-2: *Reserved*. These bits are reserved for future use and MUST be zero.
+* Bits 7-2: *Reserved*. These bits are reserved for future use. The sender SHALL set them to zero, and the recipient SHALL ignore them.
 
 * Bit 1 (COMMAND): *ZMTP command*. A value of 1 indicates that the payload data is the body of a ZMTP command, such as SUBSCRIBE or PING. A value of 0 indicates that the payload data is message data.
 
-* Bit 0 (MORE): *More messages to follow*. A value of 1 indicates that more messages will follow. A value of 0 indicates that there are no more messages to follow. This bit SHALL be zero if the COMMAND bit is 1.
+* Bit 0 (MORE): *More messages to follow*. A value of 1 indicates that more messages will follow. A value of 0 indicates that there are no more messages to follow. The sender SHALL set this bit to zero if the COMMAND bit is 1.
 
-The recipient SHALL validate all fields and SHALL reject and disconnect from peers who send malformed MESSAGE commands. A server SHALL NOT send an ERROR command in response to an invalid MESSAGE command.
+The recipient SHALL validate the size, the short nonce, and the message box of each MESSAGE command, and SHALL disconnect from peers who send malformed MESSAGE commands. A server SHALL NOT send an ERROR command in response to an invalid MESSAGE command.
 
 #### The ERROR Command
 

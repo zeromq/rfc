@@ -101,7 +101,7 @@ A peer that supports both CURVE and CURVE2 SHALL use this strategy:
 
 This strategy works with ZMTP 3.0 and 3.1 peers, since such a peer sends its minor version number when it has read no more than 11 octets from the other peer.
 
-The greeting is sent in clear text and an attacker can modify it, to force two peers that both support CURVE to use this mechanism. Supporting both mechanisms is thus meant only for the time it takes to upgrade all peers, see "Security Considerations" below.
+The greeting is sent in clear text and an attacker can modify it, to force two peers that both support CURVE to use this mechanism. The server detects this, see "Detecting a Downgrade to CURVE" below. Supporting both mechanisms is still meant only for the time it takes to upgrade all peers, see "Security Considerations".
 
 Here is the sequence of commands when both peers support CURVE and CURVE2:
 
@@ -115,6 +115,20 @@ C:initiate
                                         S:ready
 C:message...                            S:message...
 ```
+
+### Detecting a Downgrade to CURVE
+
+Two peers that both support CURVE and CURVE2 always use CURVE2, unless an attacker has modified the version numbers in their greetings. The peers detect this as follows:
+
+* A client that supports both mechanisms, and uses CURVE since the server sent the version number 3.0 or 3.1, SHALL add a property with the name "Curve2-Supported" and an empty value to the metadata of its INITIATE command.
+
+* A server that supports both mechanisms, and uses CURVE since the client sent the version number 3.0 or 3.1, SHALL look for this property when it has opened the INITIATE command. If the property is there, whatever its value, the server SHALL close the connection. It SHALL do this before it authenticates the client, and SHALL NOT send a READY or an ERROR command.
+
+* A server that does not support CURVE2 ignores the property, as it does for any property that it does not know.
+
+This works since CURVE encrypts and authenticates the metadata, so the attacker cannot remove the property. The server closes the connection before either peer has sent a message, and the attacker gets only the metadata of the client. The client MAY connect again.
+
+A peer SHALL use this property only when the mechanism was chosen by the ZMTP greeting, as this document specifies.
 
 ### Working with ZMTP 3.0 and 3.1 Peers
 
@@ -130,9 +144,9 @@ In both cases a peer that supports CURVE2 uses the CURVE mechanism, if it also s
 
 The security considerations of ZMTP 3.1 apply, together with these:
 
-* A peer that supports both CURVE and CURVE2 is not safe from an attacker who has, or will have, a quantum computer. The attacker can modify the version number in the greetings so that two such peers use CURVE, record their messages today, and decrypt them later. It can also calculate a permanent CURVE secret key from the public key, and then impersonate that peer. ZMTP 3.2 does not detect this. The only defense is to stop using CURVE. Thus, an application SHOULD remove the CURVE keys from each client and each server as soon as it can.
+* A peer that supports both CURVE and CURVE2 is not safe from an attacker who has, or will have, a quantum computer. An attacker who has a quantum computer can calculate a permanent CURVE secret key from the public key, and then impersonate that peer, or make two such peers use CURVE and remove the "Curve2-Supported" property. ZMTP 3.2 does not detect this. An attacker who has no quantum computer yet cannot make two such peers use CURVE in order to record their messages, since the server detects this. It can still record the messages that such a peer exchanges with a peer that supports only CURVE. The only defense is to stop using CURVE. Thus, an application SHOULD remove the CURVE keys from each client and each server as soon as it can.
 
-* An attacker can force two peers to use CURVE only if both of them support it. An application can avoid this by upgrading all servers first. It deploys servers that support both mechanisms, then clients that support only CURVE2, and finally removes the CURVE keys from the servers. The same works if it upgrades all clients first. A new client SHOULD NOT support CURVE if all its servers support CURVE2, and a new server SHOULD NOT support CURVE if all its clients support CURVE2.
+* A peer uses CURVE only if the other peer does not support CURVE2, or if an attacker can break CURVE. An application can avoid both by upgrading all servers first. It deploys servers that support both mechanisms, then clients that support only CURVE2, and finally removes the CURVE keys from the servers. The same works if it upgrades all clients first. A new client SHOULD NOT support CURVE if all its servers support CURVE2, and a new server SHOULD NOT support CURVE if all its clients support CURVE2.
 
 * An application that is moving from CURVE to CURVE2 may forget to remove its CURVE keys, and thus continue to accept CURVE connections. An implementation SHOULD let the application discover the mechanism used by each connection.
 

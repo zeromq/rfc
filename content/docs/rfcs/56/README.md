@@ -215,7 +215,7 @@ The transcript hash is not a secret, and the peers never send it. An attacker ma
 
 The transcript hash does not need to cover the commands that follow WELCOME, since these are encrypted and authenticated with the session key.
 
-CurveZMQ has no equivalent. Its vouch ties the client transient key to the server permanent key, but nothing protects the greeting. The transcript hash protects only peers that use CURVE2. If both peers also support CURVE, an attacker can still force them to use that mechanism, as [ZMTP 3.2](http://rfc.zeromq.org/spec:55) explains.
+CurveZMQ has no equivalent. Its vouch ties the client transient key to the server permanent key, but nothing protects the greeting. The transcript hash protects only peers that use CURVE2. If both peers also support CURVE, an attacker can make them use that mechanism. [ZMTP 3.2](http://rfc.zeromq.org/spec:55) explains how the server detects this.
 
 This design is not new, and is taken from two protocols that are widely used and studied:
 
@@ -545,7 +545,7 @@ CURVE2 has defenses against these specific attacks:
 
 * *Replaying data,* in which an attacker captures commands and re-sends them later to imitate a valid peer. The server creates new secrets for each connection, so a replayed HELLO command leads to a different session key, and the attacker cannot continue.
 
-* *Downgrade attacks,* in which an attacker modifies the greeting. The greeting is part of the prologue, so the handshake fails. This does not stop an attacker who forces two peers that also support CURVE to use that mechanism, see ZMTP 3.2.
+* *Downgrade attacks,* in which an attacker modifies the greeting. The greeting is part of the prologue, so the handshake fails. If both peers also support CURVE, an attacker can make them use that mechanism, and the server then closes the connection, see ZMTP 3.2.
 
 * *Amplification attacks,* in which an attacker makes small requests that generate large responses. The WELCOME command is always smaller than the HELLO command.
 

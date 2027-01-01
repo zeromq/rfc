@@ -34,9 +34,16 @@ WebSocket connection initiation and handshake between the client and the server 
 ZWS handshake request MUST include at least one protocol as part of `Sec-WebSocket-Protocol`.
 ZWS define the following protocols:
 * ZWS2.0 - No mechanism.
-* ZWS2.0/NULL - See [Null mechanism](https://rfc.zeromq.org/spec:23/ZMTP/#the-null-security-mechanism)
-* ZWS2.0/PLAIN - See [Plain mechanism](https://rfc.zeromq.org/spec:24/ZMTP-PLAIN/)
-* ZWS2.0/BEARER - not yet implemented
+* ZWS2.0+NULL - See [Null mechanism](https://rfc.zeromq.org/spec:23/ZMTP/#the-null-security-mechanism)
+* ZWS2.0+PLAIN - See [Plain mechanism](https://rfc.zeromq.org/spec:24/ZMTP-PLAIN/)
+* ZWS2.0+CURVE - See [Curve mechanism](https://rfc.zeromq.org/spec:25/ZMTP-CURVE/)
+* ZWS2.0+BEARER - not yet implemented
+
+Earlier versions of this document used the names "ZWS2.0/NULL" and "ZWS2.0/PLAIN", and libzmq also used "ZWS2.0/CURVE". RFC 6455 does not allow the character "/" in these names, and web browsers refuse them. They are now legacy names for the same mechanisms:
+
+* A server SHOULD accept both names of each mechanism that it supports, and SHALL respond with the name that the client sent.
+* A client MAY offer the legacy name after the new name, so that it can connect to older servers.
+* A new mechanism SHALL NOT have a legacy name.
 
 Host and path parts of the request MUST be as set in the user in the connect method (e.g `zmq_connect(s, "ws://server.example.com/zeromq")`).
 
@@ -47,7 +54,7 @@ Host: server.example.com
 Upgrade: websocket
 Connection: Upgrade
 Sec-WebSocket-Key: x3JJHMbDL1EzLkh9GBhXDw==
-Sec-WebSocket-Protocol: ZWS2.0,ZWS2.0/NULL
+Sec-WebSocket-Protocol: ZWS2.0+NULL,ZWS2.0/NULL,ZWS2.0
 Sec-WebSocket-Version: 13
 Origin: http://example.com
 ```
@@ -61,7 +68,7 @@ HTTP/1.1 101 Switching Protocols
 Upgrade: websocket
 Connection: Upgrade
 Sec-WebSocket-Accept: HSmrc0sMlYUkAGmm5OPpG2HaGWk=
-Sec-WebSocket-Protocol: ZWS2.0
+Sec-WebSocket-Protocol: ZWS2.0+NULL
 ```
 
 ### No Mechanism
@@ -88,11 +95,12 @@ message-body = *OCTET
 
 ### Mechanisms
 
-ZWS define 3 mechanisms that can be used:
+ZWS define 4 mechanisms that can be used:
 
 * NULL - as specified by [ZMTP3.0 rfc](https://rfc.zeromq.org/spec:23/ZMTP/#the-null-security-mechanism), which implements no authentication.
 * PLAIN - as specified by [ZMTP-PLAIN rfc](https://rfc.zeromq.org/spec:24/ZMTP-PLAIN), which implements simple user-name and password authentication.
-* BEAER - no specification yet, which implements bearer authentication.
+* CURVE - as specified by [ZMTP-CURVE rfc](https://rfc.zeromq.org/spec:25/ZMTP-CURVE), which implements authentication and encryption.
+* BEARER - no specification yet, which implements bearer authentication.
 
 #### Format BNF
 
@@ -165,7 +173,7 @@ A SUB socket sends a subscription message as 0x01 byte followed by the subscript
 ## Security
 
 The various mechanisms provide authentication.
-However, ZWS2.0 makes no attempt at encryption of the wire.
+CURVE also encrypts the messages between the two peers, with ws and with wss. The other mechanisms make no attempt at encryption of the wire.
 
 Clients support tunnel over SSL with specifying wss instead of ws, for example "wss://example.com".
 

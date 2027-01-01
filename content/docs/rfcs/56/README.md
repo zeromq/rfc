@@ -415,6 +415,27 @@ When keys are represented as printable text, they SHALL be encoded using [32/Z85
 
 Implementations SHOULD provide a tool and a function that generate a key pair, and a function that calculates the public key from a secret key.
 
+#### Generating Keys Using libzmq
+
+The *curve_keygen* command-line tool of libzmq generates a key pair, and prints it in Z85 format:
+
+```
+curve_keygen --xwing
+```
+
+Without the *--xwing* option it generates a CURVE key pair, which cannot be used for this suite.
+
+An application can do the same using the *zmq_crypt_xwing_keypair* function:
+
+```
+char public_key[1521];
+char secret_key[41];
+int rc = zmq_crypt_xwing_keypair (public_key, secret_key);
+assert (rc == 0);
+```
+
+To calculate the public key from an existing secret key, use the *zmq_crypt_xwing_public* function. The tool and the functions need a libzmq that was built with CRYPT (*--enable-crypt*) and libsodium 1.0.22 or later.
+
 #### Generating Keys Using libsodium
 
 This C program generates a key pair using libsodium 1.0.22 or later, and prints it in Z85 format using libzmq:

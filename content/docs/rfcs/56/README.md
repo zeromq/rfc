@@ -398,10 +398,6 @@ When the client has accepted an ERROR command it SHALL close the connection. The
 
 The mechanism name SHALL be the 6 characters "CURVE2".
 
-The application decides which peer is the "client" and which peer is the "server". The CURVE2 mechanism does not use the greeting as-server field. Both peers SHOULD set this field to zero, and a peer SHALL NOT act on the value that it receives. This is how libzmq uses CURVE.
-
-If both peers are clients, each receives a HELLO command that it does not expect, and closes the connection. If both peers are servers, each waits for a HELLO command. A peer SHOULD thus limit the time that it waits for the handshake.
-
 The prologue SHALL be 108 octets. It consists of octets 10 to 63 of the greeting sent by the client, followed by octets 10 to 63 of the greeting sent by the server. That is, the whole of each greeting except for the signature. Each peer uses the greeting that it sent, and the greeting that it received.
 
 [ZMTP 3.2](http://rfc.zeromq.org/spec:55) defines how a peer that supports both CURVE and CURVE2 chooses between these.

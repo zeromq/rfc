@@ -146,7 +146,7 @@ ready-box = 16*OCTET            ; Box [metadata](K)
 error = %d5 "ERROR" error-box
 error-box = 17*OCTET            ; Box [error-reason](K)
 ;   This is the text sent encrypted in the box
-error-reason = OCTET 0*255VCHAR
+error-reason = OCTET 0*255( SP | VCHAR )
 
 ;   MESSAGE command, 33+ octets
 message = %d7 "MESSAGE" message-nonce message-box

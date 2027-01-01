@@ -53,7 +53,7 @@ version-major = %x03
 version-minor = %x02 | %x01 ; See "Choosing Between CURVE and CURVE2"
 ```
 
-A peer MUST accept higher protocol versions as valid. That is, a ZMTP peer MUST accept protocol versions greater or equal to 3.2. A peer that supports CURVE MUST also accept versions 3.0 and 3.1.
+A peer MUST accept higher protocol versions as valid. That is, a ZMTP peer MUST accept protocol versions greater or equal to 3.2. A peer MUST also accept versions 3.0 and 3.1, see "Working with ZMTP 3.0 and 3.1 Peers".
 
 ### Security Mechanisms
 

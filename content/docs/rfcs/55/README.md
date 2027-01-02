@@ -59,7 +59,7 @@ A peer MUST accept higher protocol versions as valid. That is, a ZMTP peer MUST 
 
 In addition to the mechanisms defined by ZMTP 3.1, a peer MAY support this mechanism:
 
-* "CRYPT", specified by [rfc.zeromq.org/spec:56/ZMTP-CRYPT](http://rfc.zeromq.org/spec:56/), which implements full authentication and confidentiality. The peers agree on a suite of algorithms, and the first suite is designed to resist attackers who have a quantum computer.
+* "CRYPT", specified by [rfc.zeromq.org/spec:56/ZMTP-CRYPT](http://rfc.zeromq.org/spec:56/), which implements full authentication and confidentiality. The peers agree on a suite of algorithms, and the first suite, [rfc.zeromq.org/spec:57/CRYPT-XWING-KEY](http://rfc.zeromq.org/spec:57/), is designed to resist attackers who have a quantum computer.
 
 ZMTP 3.1 requires that all peers on a given socket have the same level of security. The single exception is a socket that the application has explicitly configured for both CURVE and CRYPT, which is explained below. Such a socket still announces precisely one mechanism on each connection.
 

@@ -197,7 +197,7 @@ For example, if the request has the field `Sec-WebSocket-Protocol: ZWS2.0+CRYPT,
 2f4355525645005a5753322e302b4352595054
 ```
 
-With this prologue, and the keys and random octets of the test vectors in [ZMTP-CRYPT](https://rfc.zeromq.org/spec:56/ZMTP-CRYPT/), the handshake has these values:
+With this prologue, and the keys and random octets of the test vectors in [CRYPT-XWING-KEY](https://rfc.zeromq.org/spec:57/CRYPT-XWING-KEY/), the handshake has these values:
 
 ```
 ;   Anonymous client

@@ -278,6 +278,8 @@ The specification of a suite SHALL define:
 
 * How the peers calculate K-client and K-server.
 
+* The type of the permanent keys, if the suite has any, and whether these may be keys that are also used with another suite. It SHALL only allow this if it does not weaken either suite.
+
 Each suite SHALL have these properties:
 
 * The session keys depend on the transcript hash, which covers all handshake commands.
@@ -409,9 +411,9 @@ A permanent key pair SHALL be generated as defined by X-Wing. The secret key is 
 
 The owner of the key pair SHALL keep the secret key private. The peers MUST receive the public key in a way that an attacker cannot modify.
 
-A key pair MUST NOT be used for any other purpose, and in particular not for another suite.
+A key pair MUST NOT be used for any other purpose. It MUST NOT be used with another suite, unless the specification of that suite allows this.
 
-When keys are represented as printable text, they SHALL be encoded using [32/Z85](http://rfc.zeromq.org/spec:32). A public key is 1520 characters and a secret key is 40 characters. A CURVE secret key also has 40 characters, so applications SHOULD store the name of the suite together with the key.
+When keys are represented as printable text, they SHALL be encoded using [32/Z85](http://rfc.zeromq.org/spec:32). A public key is 1520 characters and a secret key is 40 characters. A CURVE secret key also has 40 characters, so applications SHOULD store the type of the key together with the key.
 
 Implementations SHOULD provide a tool and a function that generate a key pair, and a function that calculates the public key from a secret key.
 

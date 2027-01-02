@@ -302,7 +302,7 @@ For example, a suite can use certificates. The client then does not know the pub
 
 ## Security Considerations
 
-* The transcript hash protects the negotiation only while the suites are secure. If an attacker can break a suite during the handshake, and both peers accept this suite, then the attacker can make them use it, and can calculate the transcript hash and the keys that they expect. The only defense is to stop accepting the suite. An application SHOULD thus remove a suite from its peers as soon as it can.
+* The transcript hash protects the negotiation only while the suites are secure. If an attacker can break a suite during the handshake, and both peers accept this suite, then the attacker can make them use it, and can calculate the transcript hash and the keys that they expect. The only defense is to stop accepting the suite. An application SHOULD thus remove a vulnerable suite from its peers as soon as it can.
 
 * To move to a new suite, first add it to all servers, then replace the old suite on the clients, and finally remove the old suite from the servers. The same works in the other direction. Peers need to accept both suites only during the move.
 

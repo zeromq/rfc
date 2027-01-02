@@ -272,6 +272,8 @@ The specification of a suite SHALL define:
 
 * The format of a box, and how it uses the key, the name of the command, and the number.
 
+* Any limit on the size of a box, or on the amount of data that is safe with one session key. The session has no command that changes the keys, so the suite SHALL define what the peers do before they reach such a limit. For example, both peers can calculate a new key from the old one after a fixed number of boxes, or the sender can close the connection. AES-GCM has both limits. XSalsa20-Poly1305 has neither in practice.
+
 * The handshake commands. There can be any number of these, from both peers. Their names SHALL be different from the names of the commands that the protocol defines.
 
 * How the client authenticates the server, whether the server can authenticate the client, and the ZAP credentials that describe the client.

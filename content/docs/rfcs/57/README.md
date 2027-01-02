@@ -145,10 +145,10 @@ Implementations SHOULD provide a tool and a function that generate a key pair, a
 
 ### Generating Keys Using libzmq
 
-The *curve_keygen* command-line tool of libzmq generates a key pair, and prints it in Z85 format:
+The *zmq_keygen* command-line tool of libzmq generates a key pair, and prints it in Z85 format:
 
 ```
-curve_keygen --xwing
+zmq_keygen --xwing
 ```
 
 Without the *--xwing* option it generates a CURVE key pair, which cannot be used for this suite.
